@@ -312,8 +312,6 @@ python -m bot
 | `WEBAPP_URL` | Адрес Mini App по HTTPS (`https://grades.example.by`) или `auto` — бесплатный адрес Cloudflare | пусто (выключено) |
 | `WEBAPP_PORT` | Порт встроенного веб-сервера (или `PORT` хостинга) | `8080` |
 | `WEBAPP_HOST` | Адрес, на котором слушать | `0.0.0.0` |
-| `APP_PROXY_URL` | Постоянный адрес приложения при `WEBAPP_URL=auto` — Cloudflare Worker (см. ниже) | пусто |
-| `APP_PROXY_SECRET` | Секрет Worker — тот же, что `SECRET` в Cloudflare | пусто |
 
 ### Mini App: как включить
 
@@ -339,32 +337,6 @@ Cloudflare и получит адрес вида `https://….trycloudflare.com`
 4. По желанию в @BotFather: `/mybots` → бот → *Bot Settings* → *Configure Mini App* → *Enable Mini App* и тот же адрес.
    Тогда приложение открывается и из профиля бота, и по ссылке `t.me/<бот>?startapp`. Через `/newapp` можно
    сделать отдельную ссылку `t.me/<бот>/<имя>` с картинкой и описанием.
-
-### Постоянный адрес приложения (бесплатно, без домена)
-
-С `WEBAPP_URL=auto` адрес туннеля меняется при каждом перезапуске. Чтобы адрес был постоянным, поставь
-перед туннелем бесплатный Cloudflare Worker: он живёт по адресу `https://grades.<имя>.workers.dev`, а бот
-после каждого запуска сообщает ему новый адрес туннеля. Кнопки в чатах больше не меняются, и этот адрес
-можно вписать в BotFather. Пока бот перезапускается, Worker показывает «Бот перезапускается» и сам обновляет страницу.
-
-1. Зарегистрируйся на [dash.cloudflare.com](https://dash.cloudflare.com) (бесплатно, карта не нужна).
-2. **Workers & Pages → Create → Start with Hello World** → имя `grades` → *Deploy*.
-   Затем *Edit code*, вставь целиком файл `cloudflare/worker.js` из папки бота и нажми *Deploy*.
-3. **Storage & Databases → Workers KV → Create** → имя `grades-urls`.
-4. Вернись в Worker `grades` → **Settings → Bindings → Add → KV namespace**: *Variable name* `URLS`,
-   *KV namespace* `grades-urls` → *Add binding*.
-5. Там же **Settings → Variables and Secrets → Add**: тип *Secret*, имя `SECRET`, значение — любая длинная
-   строка (например, 30 случайных букв и цифр) → *Deploy*.
-6. Впиши в `.env` бота и перезапусти его:
-   ```
-   WEBAPP_URL=auto
-   APP_PROXY_URL=https://grades.<имя>.workers.dev
-   APP_PROXY_SECRET=та-же-строка-что-SECRET
-   ```
-   В логе появится «🔗 Постоянный адрес приложения: https://grades.<имя>.workers.dev».
-
-Если Worker недоступен или секрет не совпал, бот не ломается: он открывает приложение по адресу туннеля, как раньше,
-и пишет причину в лог.
 
 Безопасность: каждый запрос приложения подписан Telegram (`initData`), и бот проверяет подпись по своему токену.
 Чужие оценки увидеть нельзя, а доступ работает так же, как в боте (владелец, приглашённые).

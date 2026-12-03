@@ -59,8 +59,6 @@ class Config:
     webapp_url: str | None = None  # https://… — адрес Mini App; "auto" — бесплатный туннель Cloudflare
     webapp_host: str = "0.0.0.0"
     webapp_port: int | None = None  # где слушает встроенный веб-сервер; None — не запускать
-    app_proxy_url: str | None = None  # постоянный адрес (Cloudflare Worker) поверх меняющегося туннеля
-    app_proxy_secret: str | None = None
 
 
 TOKEN_RE = re.compile(r"\d+:[A-Za-z0-9_-]+")
@@ -123,13 +121,6 @@ def load_config() -> Config:
     port_text = (os.getenv("WEBAPP_PORT") or (os.getenv("PORT") if webapp_url else "") or "").strip()
     webapp_port = (int(port_text) if port_text.isdigit() else 8080) if webapp_url else None
 
-    app_proxy_url = os.getenv("APP_PROXY_URL", "").strip().rstrip("/") or None
-    app_proxy_secret = os.getenv("APP_PROXY_SECRET", "").strip() or None
-    if app_proxy_url and not app_proxy_url.startswith("https://"):
-        raise SystemExit("APP_PROXY_URL должен начинаться с https:// — например https://grades.имя.workers.dev")
-    if app_proxy_url and not app_proxy_secret:
-        raise SystemExit("Для APP_PROXY_URL нужен и APP_PROXY_SECRET — тот же, что SECRET у Worker в Cloudflare")
-
     return Config(
         bot_token=token,
         db_path=_resolve_path(os.getenv("DB_PATH", "data/grades.db")),
@@ -143,6 +134,4 @@ def load_config() -> Config:
         webapp_url=webapp_url,
         webapp_host=os.getenv("WEBAPP_HOST", "").strip() or ("127.0.0.1" if webapp_url == "auto" else "0.0.0.0"),
         webapp_port=webapp_port,
-        app_proxy_url=app_proxy_url if webapp_url == "auto" else None,
-        app_proxy_secret=app_proxy_secret,
     )

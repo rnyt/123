@@ -37,42 +37,25 @@ log = logging.getLogger("bot")
 
 
 async def start_tunnel(bot: Bot, config: Config, panel: Panel) -> None:
-    """WEBAPP_URL=auto: скачать cloudflared, поднять туннель и ставить кнопку на каждый новый адрес.
-
-    С APP_PROXY_URL адрес в Telegram постоянный (Cloudflare Worker), а новый адрес туннеля
-    бот после каждого запуска сообщает Worker — кнопки в чатах переписывать не нужно.
-    """
+    """WEBAPP_URL=auto: скачать cloudflared, поднять туннель и ставить кнопку на каждый новый адрес."""
     from pathlib import Path
 
-    from .proxy import last_url, publish, remember_url
     from .tunnel import ensure_binary, run_tunnel, tunnel_command
 
-    folder = Path(config.db_path).parent
-    http_proxy = config.proxy if config.proxy and config.proxy.startswith("http") else None
-
     async def on_url(url: str) -> None:
-        shown = url
-        if config.app_proxy_url and config.app_proxy_secret:
-            if await publish(config.app_proxy_url, config.app_proxy_secret, url, http_proxy):
-                shown = config.app_proxy_url
-                log.info("🔗 Постоянный адрес приложения: %s", shown)
-            else:
-                log.warning("Постоянный адрес не сработал — пока открываю приложение напрямую: %s", url)
-        set_webapp_url(shown)
-        await setup_menu_button(bot, shown)
-        if shown == last_url(folder):
-            return  # адрес тот же (постоянный) — кнопки в чатах и так ведут куда надо
-        # Адрес новый — старые кнопки в чатах вели бы в никуда.
+        set_webapp_url(url)
+        await setup_menu_button(bot, url)
+        # Адрес новый после каждого перезапуска — старые кнопки в чатах вели бы в никуда.
         try:
-            count = await panel.refresh_app_buttons(bot, shown)
+            count = await panel.refresh_app_buttons(bot, url)
         except Exception:  # noqa: BLE001
             log.warning("Не обновил кнопки приложения в чатах", exc_info=True)
         else:
             log.info("📱 Кнопки приложения в чатах обновлены: %s", count)
-            remember_url(folder, shown)
 
     try:
-        binary = await ensure_binary(folder, http_proxy)
+        proxy = config.proxy if config.proxy and config.proxy.startswith("http") else None
+        binary = await ensure_binary(Path(config.db_path).parent, proxy)
     except Exception as exc:  # noqa: BLE001
         log.error("❌ Mini App: не получилось подготовить туннель: %s", exc)
         return

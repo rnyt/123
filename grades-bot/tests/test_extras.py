@@ -2,18 +2,11 @@
 
 from __future__ import annotations
 
-import json
-import shutil
-import subprocess
-from pathlib import Path
-
 import pytest
-from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from bot.digest import DIGEST_OFF, check_digests
 from bot.logic import Overview
-from bot.proxy import last_url, publish, remember_url
 from bot.stipend import check_rules, compute, parse_rules
 from bot.webapp import make_app
 from tests.conftest import onboard
@@ -149,73 +142,3 @@ async def test_room_from_changes_in_app(env) -> None:
         state = await (await http.get("/api/state", headers={"Authorization": "tma " + init_data()})).json()
         today = next(d for d in state["week"] if d["today"])
         assert [(s["name"], s["room"]) for s in today["slots"] if s["status"] == "changed"] == [("Физика", "А-12")]
-
-
-# ---------------------------------------------------------------- постоянный адрес
-
-
-async def test_publish_tunnel_address_to_worker(tmp_path: Path) -> None:
-    got = []
-
-    async def handler(request: web.Request) -> web.Response:
-        if request.headers.get("X-Secret") != "s3cret":
-            return web.Response(status=403)
-        got.append((await request.json())["url"])
-        return web.json_response({"ok": True})
-
-    app = web.Application()
-    app.router.add_post("/__set", handler)
-    async with TestServer(app) as server:
-        base = str(server.make_url("")).rstrip("/")
-        assert await publish(base, "s3cret", "https://a-b.trycloudflare.com")
-        assert got == ["https://a-b.trycloudflare.com"]
-        assert not await publish(base, "wrong", "https://x.trycloudflare.com")
-
-    assert last_url(tmp_path) is None
-    remember_url(tmp_path, "https://grades.me.workers.dev")
-    assert last_url(tmp_path) == "https://grades.me.workers.dev"
-
-
-def test_app_responses_are_marked(env) -> None:
-    app = make_app(env.repo, TOKEN)
-    assert app.on_response_prepare  # X-Grades-Bot: worker отличает ответ бота от мёртвого туннеля
-
-
-WORKER_TEST = r"""
-import worker from "%s";
-const store = new Map();
-const env = { SECRET: "k", URLS: { get: async (k) => store.get(k) ?? null, put: async (k, v) => store.set(k, v) } };
-const seen = [];
-let mode = "ok";
-globalThis.fetch = async (url, init) => {
-  seen.push([url, init.method, init.headers.get("x-test")]);
-  if (mode === "dead") return new Response("1033", { status: 530 });
-  return new Response("hi", { status: 200, headers: { "x-grades-bot": "1" } });
-};
-const call = (path, init) => worker.fetch(new Request("https://grades.me.workers.dev" + path, init), env);
-const out = {};
-out.empty = (await call("/")).status;
-out.emptyApi = await (await call("/api/state")).json();
-out.forbidden = (await call("/__set", { method: "POST", body: JSON.stringify({ url: "https://a.trycloudflare.com" }) })).status;
-out.bad = (await call("/__set", { method: "POST", headers: { "x-secret": "k" }, body: JSON.stringify({ url: "javascript:1" }) })).status;
-out.set = (await call("/__set", { method: "POST", headers: { "x-secret": "k" }, body: JSON.stringify({ url: "https://a.trycloudflare.com/" }) })).status;
-const r = await call("/api/do?x=1", { method: "POST", headers: { "x-test": "yes" }, body: "{}" });
-out.proxied = [r.status, await r.text()];
-mode = "dead";
-out.dead = (await call("/")).status;
-out.seen = seen;
-console.log(JSON.stringify(out));
-"""
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="нужен node")
-def test_cloudflare_worker(tmp_path: Path) -> None:
-    worker = Path(__file__).parent.parent / "cloudflare" / "worker.js"
-    script = tmp_path / "t.mjs"
-    script.write_text(WORKER_TEST % worker.as_uri(), encoding="utf-8")
-    out = json.loads(subprocess.run(["node", str(script)], capture_output=True, text=True, check=True).stdout)
-    assert out["empty"] == 503 and "перезапускается" in out["emptyApi"]["error"]
-    assert out["forbidden"] == 403 and out["bad"] == 400 and out["set"] == 200
-    assert out["proxied"] == [200, "hi"]
-    assert out["seen"][0] == ["https://a.trycloudflare.com/api/do?x=1", "POST", "yes"]
-    assert out["dead"] == 503

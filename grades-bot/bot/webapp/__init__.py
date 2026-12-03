@@ -429,13 +429,6 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
             return web.json_response({"error": "Что-то пошло не так"}, status=500)
 
     app = web.Application(middlewares=[errors], client_max_size=64 * 1024)
-
-    async def mark(_: web.Request, response: web.StreamResponse) -> None:
-        # Метка «ответил сам бот» — прокси с постоянным адресом (cloudflare/worker.js) отличает
-        # наши ответы от ошибок мёртвого туннеля.
-        response.headers["X-Grades-Bot"] = "1"
-
-    app.on_response_prepare.append(mark)
     app.router.add_get("/", page)
     app.router.add_get("/api/state", state)
     app.router.add_post("/api/grades", add)
