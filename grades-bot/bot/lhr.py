@@ -57,6 +57,49 @@ def _forward_done(task: asyncio.Future) -> None:
         log.warning("localhost.run не дал туннель: %s: %s", type(exc).__name__, exc)
 
 
+_NO_REPLY = (b"pty-req", b"shell")
+
+
+def _session_factory(asyncssh, lines: asyncio.Queue):
+    """Сессия, которая отдаёт вывод сервера построчно в очередь.
+
+    localhost.run не отвечает на запросы «терминал» и «оболочка» (обычный ssh ответа и не ждёт),
+    а asyncssh ждёт ответа и до него придерживает весь вывод — с адресом. Поэтому эти два запроса
+    шлём без просьбы об ответе и сразу считаем принятыми.
+    """
+
+    class Session(asyncssh.SSHClientSession):
+        def __init__(self) -> None:
+            self.buf = ""
+
+        def connection_made(self, chan) -> None:
+            make_request = chan._make_request
+
+            async def make_request_no_wait(request: bytes, *args: bytes):
+                if request in _NO_REPLY:
+                    chan._send_request(request, *args, want_reply=False)
+                    return True
+                return await make_request(request, *args)
+
+            chan._make_request = make_request_no_wait
+
+        def data_received(self, data: str, datatype) -> None:
+            self.buf += data
+            *done, self.buf = re.split(r"[\r\n]+", self.buf)
+            for line in done:
+                lines.put_nowait(line)
+            if len(self.buf) > 4096:
+                lines.put_nowait(self.buf)
+                self.buf = ""
+
+        def connection_lost(self, exc) -> None:
+            if self.buf:
+                lines.put_nowait(self.buf)
+            lines.put_nowait(None)
+
+    return Session
+
+
 async def _session(port: int, on_url: Callable[[str], Awaitable[None]], host: str, ssh_port: int, mode: str) -> bool:
     """Одно подключение: держим, пока сервер не закроет. True — адрес успели получить."""
     asyncssh = _quiet_import()
@@ -78,28 +121,38 @@ async def _session(port: int, on_url: Callable[[str], Awaitable[None]], host: st
         # просьбу только когда сессия (куда он печатает адрес) уже открыта — ждать ответа заранее нельзя.
         forward = asyncio.ensure_future(conn.forward_remote_port("localhost", REMOTE_PORT, "127.0.0.1", port))
         forward.add_done_callback(_forward_done)
-        extra = {"term_type": "xterm", "term_size": (200, 50)} if mode == "pty" else {}
+        lines: asyncio.Queue[str | None] = asyncio.Queue()
+        session = asyncio.ensure_future(
+            conn.create_session(
+                _session_factory(asyncssh, lines),
+                encoding="utf-8",
+                errors="replace",
+                **({"term_type": "xterm", "term_size": (200, 50)} if mode == "pty" else {"request_pty": False}),
+            )
+        )
         try:
-            proc = await asyncio.wait_for(conn.create_process(stderr=asyncssh.STDOUT, **extra), STEP_WAIT)
+            await asyncio.wait_for(asyncio.shield(session), STEP_WAIT)
         except TimeoutError:
             forward.cancel()
+            session.cancel()
             state = "ответил" if forward.done() and not forward.cancelled() else "не ответил"
             raise TimeoutError(f"сессию не открыл за {STEP_WAIT} с (на просьбу о туннеле {state})") from None
         except BaseException:
             forward.cancel()
+            session.cancel()
             raise
         log.info("Сессия открыта, жду адрес…")
         shown = 0
         while True:
             if got:
-                line = await proc.stdout.readline()
+                line = await lines.get()
             else:
                 try:
-                    line = await asyncio.wait_for(proc.stdout.readline(), URL_WAIT)
+                    line = await asyncio.wait_for(lines.get(), URL_WAIT)
                 except TimeoutError:
                     tunnel = "туннель дал" if forward.done() and not forward.cancelled() else "туннель не дал"
                     raise TimeoutError(f"адрес не прислал за {URL_WAIT} с ({tunnel})") from None
-            if not line:
+            if line is None:
                 break
             url = find_url(line)
             if url and not got:

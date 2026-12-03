@@ -43,6 +43,21 @@ class FakeLocalhostRun(asyncssh.SSHServer):
         return after_session()
 
 
+def silent_server_requests(monkeypatch) -> None:
+    """Как localhost.run: на «терминал» и «оболочку» сервер не отвечает (вывод при этом шлёт)."""
+    from asyncssh.channel import SSHServerChannel
+
+    report = SSHServerChannel._report_response
+
+    def no_reply(self, result: bool) -> None:
+        request, packet, _ = self._request_queue[0]
+        if request in ("pty-req", "shell"):
+            self._request_queue[0] = (request, packet, False)
+        report(self, result)
+
+    monkeypatch.setattr(SSHServerChannel, "_report_response", no_reply)
+
+
 async def handle_session(process) -> None:
     if FakeLocalhostRun.session_open is not None:
         FakeLocalhostRun.session_open.set()
@@ -59,6 +74,7 @@ async def test_tunnel_through_fake_localhost_run(monkeypatch) -> None:
     remote = free_port()
     monkeypatch.setattr(lhr, "REMOTE_PORT", remote)
     monkeypatch.setattr(FakeLocalhostRun, "session_open", asyncio.Event())
+    silent_server_requests(monkeypatch)
     key = asyncssh.generate_private_key("ssh-ed25519")
     server = await asyncssh.create_server(
         FakeLocalhostRun, "127.0.0.1", 0, server_host_keys=[key], process_factory=handle_session
