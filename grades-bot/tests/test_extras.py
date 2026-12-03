@@ -142,3 +142,16 @@ async def test_room_from_changes_in_app(env) -> None:
         state = await (await http.get("/api/state", headers={"Authorization": "tma " + init_data()})).json()
         today = next(d for d in state["week"] if d["today"])
         assert [(s["name"], s["room"]) for s in today["slots"] if s["status"] == "changed"] == [("Физика", "А-12")]
+
+
+async def test_page_is_compressed_and_cached(env) -> None:
+    await _ready(env)
+    app = make_app(env.repo, TOKEN)
+    async with TestClient(TestServer(app)) as http:
+        page = await http.get("/", headers={"Accept-Encoding": "gzip"})
+        assert page.headers["Content-Encoding"] == "gzip" and "telegram-web-app.js" in await page.text()
+        again = await http.get("/", headers={"If-None-Match": page.headers["ETag"]})
+        assert again.status == 304
+        auth = {"Authorization": "tma " + init_data(), "Accept-Encoding": "gzip"}
+        state = await http.get("/api/state", headers=auth)
+        assert state.headers.get("Content-Encoding") == "gzip" and (await state.json())["subjects"]

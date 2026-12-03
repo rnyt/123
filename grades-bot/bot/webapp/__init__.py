@@ -351,10 +351,32 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
         with suppress(Exception):
             await panel._edit(bot, user.id, user.panel_msg_id, await main_screen(repo, user))
 
-    async def page(_: web.Request) -> web.Response:
-        return web.Response(
-            body=PAGE.read_bytes(), content_type="text/html", charset="utf-8", headers={"Cache-Control": "no-cache"}
-        )
+    page_cache: dict[str, Any] = {}
+
+    def page_bytes() -> tuple[bytes, bytes, str]:
+        """Страница, она же в gzip (в ~4 раза меньше — бесплатный туннель медленный) и её метка ETag."""
+        mtime = PAGE.stat().st_mtime_ns
+        if page_cache.get("mtime") != mtime:
+            import gzip
+
+            raw = PAGE.read_bytes()
+            page_cache.update(
+                mtime=mtime,
+                raw=raw,
+                gz=gzip.compress(raw, 9),
+                etag='"' + hashlib.sha1(raw).hexdigest()[:16] + '"',
+            )
+        return page_cache["raw"], page_cache["gz"], page_cache["etag"]
+
+    async def page(request: web.Request) -> web.Response:
+        raw, gz, etag = page_bytes()
+        headers = {"Cache-Control": "no-cache", "ETag": etag, "Vary": "Accept-Encoding"}
+        if request.headers.get("If-None-Match") == etag:
+            return web.Response(status=304, headers=headers)  # не менялась — Telegram возьмёт из кэша
+        if "gzip" in request.headers.get("Accept-Encoding", ""):
+            headers["Content-Encoding"] = "gzip"
+            return web.Response(body=gz, content_type="text/html", charset="utf-8", headers=headers)
+        return web.Response(body=raw, content_type="text/html", charset="utf-8", headers=headers)
 
     async def state(request: web.Request) -> web.Response:
         user = await auth(request)
@@ -419,7 +441,17 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
     @web.middleware
     async def errors(request: web.Request, handler):
         try:
-            return await handler(request)
+            response = await handler(request)
+            # Данные приложения (JSON) тоже сжимаем: через туннель каждый килобайт заметен.
+            if (
+                isinstance(response, web.Response)
+                and response.content_type == "application/json"
+                and response.body is not None
+                and len(response.body) > 1024
+                and "gzip" in request.headers.get("Accept-Encoding", "")
+            ):
+                response.enable_compression()
+            return response
         except web.HTTPException as exc:
             if exc.text and exc.text.startswith("{"):
                 exc.content_type = "application/json"

@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 
 HOST = "localhost.run"
 SSH_PORT = 22
-MODES = ("pty", "plain")  # сессия с терминалом (как ssh в консоли) или без — пробуем по очереди
+MODES = ("plain", "pty")  # без терминала — простой текст; с терминалом сервер рисует экран каждые 2 с
 STEP_WAIT = 30
 URL_WAIT = 60  # сколько ждать адрес после подключения
 CANDIDATE_WAIT = 8  # ссылка нашлась, но не в строке «… tunneled with tls …» — столько ждём настоящую
@@ -187,11 +187,11 @@ async def _session(port: int, on_url: Callable[[str], Awaitable[None]], host: st
             if line is None:
                 break
             text = _ANSI.sub("", line).strip()
+            if got:
+                continue  # адрес есть — дальше сервер только перерисовывает экран, в лог не пишем
             if text and shown < 60:
                 shown += 1
                 log.info("localhost.run: %s", text[:200])
-            if got:
-                continue
             url = find_url(text)
             if url and "tunneled" in text:
                 candidate, line = url, ""
@@ -202,6 +202,7 @@ async def _session(port: int, on_url: Callable[[str], Awaitable[None]], host: st
             if candidate and line == "":
                 got = True
                 log.info("🌐 Mini App доступно по адресу %s", candidate)
+                logging.getLogger("asyncssh").setLevel(logging.WARNING)
                 await on_url(candidate)
         log.info("localhost.run закрыл соединение")
     return got
