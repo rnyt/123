@@ -340,7 +340,7 @@ function pairsOf(day) {
     <div class="pair ${s.past ? "past" : ""} ${s.status} ${s === firstLive ? "now" : ""}">
       <div class="num">${s.pair}</div>
       <div style="flex:1;min-width:0">
-        <div class="name">${esc(s.name)}${s.kind ? `<span class="tag">${esc(s.kind)}${s.sub ? " · " + s.sub + " подгр." : ""}</span>` : ""}${s.status === "changed" ? '<span class="tag chg">замена</span>' : ""}${s.status === "cancelled" ? '<span class="tag chg">отменена</span>' : ""}</div>
+        <div class="name">${esc(s.name)}${s.kind || s.sub ? `<span class="tag">${[s.kind ? esc(s.kind) : "", s.sub ? s.sub + " подгр." : ""].filter(Boolean).join(" · ")}</span>` : ""}${s.status === "changed" ? '<span class="tag chg">замена</span>' : ""}${s.status === "cancelled" ? '<span class="tag chg">отменена</span>' : ""}</div>
         <div class="small muted">${esc(s.time)}</div>
       </div>
     </div>`).join("") + `</div>`;

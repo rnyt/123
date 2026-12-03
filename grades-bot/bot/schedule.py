@@ -392,7 +392,10 @@ class Timetable:
                 kind = c.kind or (old.kind if same and old else "")
                 sub = c.subgroup or (old.subgroup if same and old else 0)
                 title = c.title if c.subject_id is None else ""
-                slots.append(Slot(pair, c.subject_id, "plan" if same else "changed", kind, sub, title))
+                # Та же пара, но теперь только у подгруппы (или стала ЛР/ПР) — это тоже замена.
+                regrouped = same and old is not None and bool(c.subgroup) and c.subgroup != old.subgroup
+                status = "plan" if same and not regrouped else "changed"
+                slots.append(Slot(pair, c.subject_id, status, kind, sub, title))
             elif with_cancelled and pair in planned:
                 old = planned[pair]
                 slots.append(Slot(pair, old.subject_id, "cancelled", old.kind, old.subgroup, old.title))

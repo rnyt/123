@@ -387,3 +387,18 @@ async def test_site_loop_connects_changes_for_old_setup(env, site) -> None:
     sync._searched.clear()
     assert await sync.check_site(env.bot, env.repo) == 0
     assert (await env.repo.get_user(777)).chg_url is None
+
+
+def test_subgroup_room_and_same_subject() -> None:
+    """«ТОЭ → ТОЭ (1)/Материалы (2), ауд. 202/325»: у 1-й подгруппы та же ТОЭ, но это замена со своей аудиторией."""
+    from types import SimpleNamespace
+
+    from bot.source.changes import Row
+    from bot.source.sync import _option_for, _room_for
+
+    row = Row("А-207б", "7-8", "ТОЭ", "ТОЭ (1)/Материалы (2)", "202/325", True)
+    first, second, unknown = (SimpleNamespace(subgroup=n) for n in (1, 2, 0))
+    assert _option_for(first, row) == ("ТОЭ", True, False) and _room_for(first, row) == "202"
+    assert _option_for(second, row) == ("Материалы", True, False) and _room_for(second, row) == "325"
+    assert _room_for(unknown, row) == "202/325"
+    assert _room_for(first, Row("А-207б", "1-2", "", "Физика", "129", True)) == "129"

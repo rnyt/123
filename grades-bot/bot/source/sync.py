@@ -137,6 +137,18 @@ class Applied:
     parity_note: str = ""
 
 
+def _room_for(user: User, row: Row) -> str:
+    """Аудитория: «202/325» при делении на подгруппы — первая у 1-й, вторая у 2-й."""
+    rooms = [r.strip() for r in row.room.split("/") if r.strip()]
+    if len(rooms) <= 1:
+        return rooms[0] if rooms else ""
+    subs = [sg for sg, _ in row.options()]
+    if user.subgroup and user.subgroup in subs:
+        i = subs.index(user.subgroup)
+        return rooms[i] if i < len(rooms) else ""
+    return "/".join(rooms) if not user.subgroup else ""
+
+
 def _option_for(user: User, row: Row) -> tuple[str | None, bool, bool]:
     """(что будет у меня или None — пары нет, поделено ли по подгруппам, надо ли спросить подгруппу)."""
     opts = row.options()
@@ -198,7 +210,10 @@ async def apply_changes(repo: Repo, user: User, doc: ChangesDoc) -> Applied | No
                 change = " (добавили)"  # в файле «-----»: пары не было, а классный час сдвинется
             else:
                 change = f" вместо {was}" if was and was != shown else (" (добавили)" if not was else "")
-            room = f" · ауд. {row.room}" if row.room and "/" not in row.room else ""
+            if split and not ask:
+                change += f" — только у {user.subgroup}-й подгруппы"
+            place = _room_for(user, row)
+            room = f" · ауд. {place}" if place else ""
             result.lines.append(f"{label}: {shown}{change}{room}")
     entries = [(p, v[0], v[1], v[2], v[3]) for p, v in sorted(current.items())]
     await repo.set_change(user, doc.day.isoformat(), entries, source="site")
