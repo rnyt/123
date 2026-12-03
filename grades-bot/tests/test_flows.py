@@ -647,12 +647,20 @@ async def test_export_xlsx(env) -> None:
     assert list(book) == ["Итоги", "Все оценки"]
     summary, grades = book["Итоги"], book["Все оценки"]
     assert summary[0] == ["Оценки — 2 курс · 1 семестр"]
-    assert summary[3][:4] == ["Предмет", "За семестр", "Средний", "Оценок"]
-    rows = {r[0]: r for r in summary if r}
-    assert rows["Физика"][:8] == ["Физика", 8, 8.0, 3, 7, None, None, "экзамен"]
-    assert rows["Средний балл"][1] == 7.5  # (8 + 7) / 2: отметки за семестр по физике и программированию
-    assert rows["Средний балл"][-1].startswith("= 15 / 2")
-    assert rows["Без округления"][1] == pytest.approx(7.25)  # (8,00 + 6,5) / 2: текущие физики 8,5 -> 9, (ОКР 7 + 9) / 2
+    header = next(i for i, r in enumerate(summary) if r and r[0] == "Предмет")
+    assert summary[header][:4] == ["Предмет", "За семестр", "Средний", "Оценок"]
+    rows = {r[0]: r for r in summary[header:] if r}
+    physics = dict(zip(summary[header], rows["Физика"], strict=False))
+    assert {k: physics.get(k) for k in ("Предмет", "За семестр", "Средний", "Оценок", "ОКР", "Сессия")} == {
+        "Предмет": "Физика", "За семестр": 8, "Средний": 8.0, "Оценок": 3, "ОКР": 7, "Сессия": "экзамен",
+    }  # fmt: skip
+    assert "Курсовой" not in summary[header]  # пустые колонки не показываем
+    # Карточки над таблицей: подписи, под ними значения.
+    cards = next(i for i, r in enumerate(summary) if r and r[0] == "Средний балл")
+    assert summary[cards][1] == "Без округления"
+    assert summary[cards + 1][0] == 7.5  # (8 + 7) / 2: отметки за семестр по физике и программированию
+    assert summary[cards + 1][1] == pytest.approx(7.25)  # (8,00 + 6,5) / 2: текущие физики 8,5 -> 9, (ОКР 7 + 9) / 2
+    assert any(r and isinstance(r[0], str) and "= 15 / 2" in r[0] for r in summary[header:])
     assert ["Физика", "ОКР", 7] in [r[:3] for r in grades]
     assert c.panel.id > doc.id
 

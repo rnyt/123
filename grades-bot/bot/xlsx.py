@@ -22,37 +22,150 @@ _HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 _BAD_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
 _BAD_SHEET = re.compile(r"[\[\]:*?/\\]")
 
-# Стили (индексы в cellXfs): обычный, жирный, число 0,00, жирное число 0,00.
-_PLAIN, _BOLD, _DECIMAL, _BOLD_DECIMAL = 0, 1, 2, 3
-_STYLES = (
-    f'{_HEAD}<styleSheet xmlns="{_NS}">'
-    '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
-    '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
-    '<fills count="2"><fill><patternFill patternType="none"/></fill>'
-    '<fill><patternFill patternType="gray125"/></fill></fills>'
-    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
-    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    '<cellXfs count="4">'
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
-    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
-    '<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
-    '<xf numFmtId="2" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/>'
-    "</cellXfs>"
-    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
-    "</styleSheet>"
-)
+
+@dataclass(frozen=True)
+class Style:
+    """Оформление ячейки. Цвета — RRGGBB. Пустой стиль — как в Excel по умолчанию."""
+
+    bold: bool = False
+    italic: bool = False
+    size: float = 11
+    color: str = ""  # цвет текста
+    fill: str = ""  # заливка
+    align: str = ""  # left / center / right
+    wrap: bool = False
+    border: str = ""  # цвет тонкой рамки вокруг ячейки
+    decimal: bool = False  # число как 0,00
+    indent: int = 0  # отступ текста от левого края (в «символах» Excel)
+
+    def merge(self, other: Style | None) -> Style:
+        """Свои настройки поверх общих настроек строки."""
+        if other is None:
+            return self
+        base = Style()
+        return Style(**{k: getattr(other, k) if getattr(other, k) != getattr(base, k) else getattr(self, k)
+                        for k in self.__dataclass_fields__})  # fmt: skip
+
+
+PLAIN = Style()
+BOLD = Style(bold=True)
+
+
+@dataclass(frozen=True)
+class Styled:
+    """Ячейка со своим стилем: Styled(9, Style(fill="C6EFCE"))."""
+
+    value: Cell
+    style: Style
+
+
+@dataclass
+class _Row:
+    cells: list[Cell | Styled]
+    style: Style
+    height: float | None = None
+
+
+class _Styles:
+    """Таблица стилей книги: шрифты, заливки, рамки и их сочетания (cellXfs)."""
+
+    def __init__(self) -> None:
+        self.fonts: dict[tuple, int] = {(False, False, 11.0, ""): 0}
+        self.fills: dict[str, int] = {"": 0, "gray125": 1}
+        self.borders: dict[str, int] = {"": 0}
+        self.xfs: dict[Style, int] = {PLAIN: 0}
+
+    def index(self, style: Style) -> int:
+        if style not in self.xfs:
+            font = (style.bold, style.italic, float(style.size), style.color)
+            self.fonts.setdefault(font, len(self.fonts))
+            self.fills.setdefault(style.fill, len(self.fills))
+            self.borders.setdefault(style.border, len(self.borders))
+            self.xfs[style] = len(self.xfs)
+        return self.xfs[style]
+
+    def xml(self) -> str:
+        fonts = []
+        for bold, italic, size, color in self.fonts:
+            fonts.append(
+                "<font>" + ("<b/>" if bold else "") + ("<i/>" if italic else "") + f'<sz val="{size:g}"/>'
+                + (f'<color rgb="FF{color}"/>' if color else "") + '<name val="Calibri"/><family val="2"/></font>'
+            )  # fmt: skip
+        fills = []
+        for fill in self.fills:
+            if fill in ("", "gray125"):
+                fills.append(f'<fill><patternFill patternType="{fill or "none"}"/></fill>')
+            else:
+                fills.append(
+                    f'<fill><patternFill patternType="solid"><fgColor rgb="FF{fill}"/><bgColor indexed="64"/></patternFill></fill>'
+                )
+        borders = []
+        for color in self.borders:
+            if not color:
+                borders.append("<border><left/><right/><top/><bottom/><diagonal/></border>")
+            else:
+                side = f'style="thin"><color rgb="FF{color}"/>'
+                borders.append(
+                    f"<border><left {side}</left><right {side}</right><top {side}</top><bottom {side}</bottom><diagonal/></border>"
+                )
+        xfs = []
+        for style in self.xfs:
+            font = self.fonts[(style.bold, style.italic, float(style.size), style.color)]
+            attrs = (
+                f'numFmtId="{2 if style.decimal else 0}" fontId="{font}" fillId="{self.fills[style.fill]}" '
+                f'borderId="{self.borders[style.border]}" xfId="0"'
+            )
+            if style != PLAIN:
+                attrs += ' applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"'
+                if style.decimal:
+                    attrs += ' applyNumberFormat="1"'
+            horizontal = style.align or ("left" if style.indent else "")
+            align = ' vertical="center"' + (f' horizontal="{horizontal}"' if horizontal else "")
+            align += f' indent="{style.indent}"' if style.indent and horizontal == "left" else ""
+            align += ' wrapText="1"' if style.wrap else ""
+            xfs.append(f"<xf {attrs}><alignment{align}/></xf>")
+        return (
+            f'{_HEAD}<styleSheet xmlns="{_NS}">'
+            f'<fonts count="{len(fonts)}">{"".join(fonts)}</fonts>'
+            f'<fills count="{len(fills)}">{"".join(fills)}</fills>'
+            f'<borders count="{len(borders)}">{"".join(borders)}</borders>'
+            '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            f'<cellXfs count="{len(xfs)}">{"".join(xfs)}</cellXfs>'
+            '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+            "</styleSheet>"
+        )
 
 
 @dataclass
 class Sheet:
-    """Лист: строки ячеек; float показывается как 0,00, int — как есть, None и "" — пустые ячейки."""
+    """Лист: строки ячеек; float показывается как 0,00, int — как есть, None и "" — пустые ячейки.
+
+    Оформление: стиль строки (add(..., style=...)), стиль ячейки (Styled), объединение ячеек (merge),
+    закреплённая шапка (freeze), фильтр (autofilter), без сетки (gridlines=False).
+    """
 
     name: str
     widths: list[float] = field(default_factory=list)
-    rows: list[tuple[list[Cell], bool]] = field(default_factory=list)
+    rows: list[_Row] = field(default_factory=list)
+    merges: list[str] = field(default_factory=list)
+    freeze: str = ""  # «B5»: строки выше 5 и колонка A всегда на экране
+    autofilter: str = ""  # «A4:L12»
+    gridlines: bool = True
+    landscape: bool = False
+    tab_color: str = ""
 
-    def add(self, *cells: Cell, bold: bool = False) -> None:
-        self.rows.append((list(cells), bold))
+    def add(
+        self, *cells: Cell | Styled, bold: bool = False, style: Style | None = None, height: float | None = None
+    ) -> int:
+        """Добавить строку; возвращает её номер (с 1)."""
+        base = style or (BOLD if bold else PLAIN)
+        if bold and style is not None:
+            base = Style(**{**{k: getattr(style, k) for k in style.__dataclass_fields__}, "bold": True})
+        self.rows.append(_Row(list(cells), base, height))
+        return len(self.rows)
+
+    def merge(self, ref: str) -> None:
+        self.merges.append(ref)
 
 
 def column(index: int) -> str:
@@ -85,33 +198,66 @@ class _Strings:
         return f'{_HEAD}<sst xmlns="{_NS}" count="{self.count}" uniqueCount="{len(self.index)}">{items}</sst>'
 
 
-def _sheet_xml(sheet: Sheet, strings: _Strings) -> str:
-    out = [f'{_HEAD}<worksheet xmlns="{_NS}">']
+def _cell_xml(ref: str, value: Cell, style: Style, strings: _Strings, styles: _Styles) -> str:
+    if isinstance(value, bool):
+        value = "да" if value else "нет"
+    if isinstance(value, float):
+        style = style.merge(Style(decimal=True))
+    s = styles.index(style)
+    attr = f' s="{s}"' if s else ""
+    if value is None or value == "":
+        return f'<c r="{ref}"{attr}/>' if style.fill or style.border else ""  # пустая, но в заливке/рамке
+    if isinstance(value, (int, float)):
+        return f'<c r="{ref}"{attr}><v>{value!r}</v></c>'
+    return f'<c r="{ref}" t="s"{attr}><v>{strings.ref(str(value))}</v></c>'
+
+
+def _sheet_xml(sheet: Sheet, strings: _Strings, styles: _Styles, index: int) -> str:
+    out = [f'{_HEAD}<worksheet xmlns="{_NS}" xmlns:r="{_REL}">']
+    pr = (f'<tabColor rgb="FF{sheet.tab_color}"/>' if sheet.tab_color else "") + (
+        '<pageSetUpPr fitToPage="1"/>' if sheet.landscape else ""
+    )
+    if pr:
+        out.append(f"<sheetPr>{pr}</sheetPr>")
+    flags = ("" if sheet.gridlines else ' showGridLines="0"') + (' tabSelected="1"' if index == 0 else "")
+    view = f'<sheetView workbookViewId="0"{flags}>'
+    if sheet.freeze:
+        m = re.match(r"([A-Z]+)(\d+)$", sheet.freeze)
+        assert m, sheet.freeze
+        xs = sum((ord(ch) - 64) * 26**i for i, ch in enumerate(reversed(m.group(1)))) - 1
+        ys = int(m.group(2)) - 1
+        pane = "bottomRight" if xs and ys else "bottomLeft" if ys else "topRight"
+        split = (f' xSplit="{xs}"' if xs else "") + (f' ySplit="{ys}"' if ys else "")
+        view += (
+            f'<pane{split} topLeftCell="{sheet.freeze}" activePane="{pane}" state="frozen"/>'
+            f'<selection pane="{pane}" activeCell="{sheet.freeze}" sqref="{sheet.freeze}"/>'
+        )
+    out.append(f"<sheetViews>{view}</sheetView></sheetViews>")
+    out.append('<sheetFormatPr defaultRowHeight="15"/>')
     if sheet.widths:
         cols = "".join(
             f'<col min="{i}" max="{i}" width="{width}" customWidth="1"/>' for i, width in enumerate(sheet.widths, 1)
         )
         out.append(f"<cols>{cols}</cols>")
     out.append("<sheetData>")
-    for r, (cells, bold) in enumerate(sheet.rows, 1):
+    for r, row in enumerate(sheet.rows, 1):
         parts = []
-        for c, value in enumerate(cells):
-            if value is None or value == "":
-                continue
-            ref = f"{column(c)}{r}"
-            if isinstance(value, bool):
-                value = "да" if value else "нет"
-            if isinstance(value, (int, float)):
-                style = (
-                    (_BOLD_DECIMAL if bold else _DECIMAL) if isinstance(value, float) else (_BOLD if bold else _PLAIN)
-                )
-                attr = f' s="{style}"' if style else ""
-                parts.append(f'<c r="{ref}"{attr}><v>{value!r}</v></c>')
-            else:
-                attr = f' s="{_BOLD}"' if bold else ""
-                parts.append(f'<c r="{ref}" t="s"{attr}><v>{strings.ref(str(value))}</v></c>')
-        out.append(f'<row r="{r}">{"".join(parts)}</row>')
-    out.append("</sheetData></worksheet>")
+        for c, cell in enumerate(row.cells):
+            value, style = (cell.value, row.style.merge(cell.style)) if isinstance(cell, Styled) else (cell, row.style)
+            parts.append(_cell_xml(f"{column(c)}{r}", value, style, strings, styles))
+        height = f' ht="{row.height:g}" customHeight="1"' if row.height else ""
+        out.append(f'<row r="{r}"{height}>{"".join(parts)}</row>')
+    out.append("</sheetData>")
+    if sheet.autofilter:
+        out.append(f'<autoFilter ref="{sheet.autofilter}"/>')
+    if sheet.merges:
+        out.append(f'<mergeCells count="{len(sheet.merges)}">')
+        out += [f'<mergeCell ref="{ref}"/>' for ref in sheet.merges]
+        out.append("</mergeCells>")
+    out.append('<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>')
+    if sheet.landscape:
+        out.append('<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>')
+    out.append("</worksheet>")
     return "".join(out)
 
 
@@ -125,10 +271,32 @@ def _sheet_names(sheets: list[Sheet]) -> list[str]:
     return names
 
 
+def _defined_names(sheets: list[Sheet], names: list[str]) -> str:
+    """Фильтр в Excel держится на скрытом имени _FilterDatabase у листа."""
+    items = []
+    for i, (sheet, name) in enumerate(zip(sheets, names, strict=True)):
+        if sheet.autofilter:
+            a, b = sheet.autofilter.split(":")
+            ref = (
+                "'"
+                + name.replace("'", "''")
+                + "'!"
+                + "$"
+                + re.sub(r"(\d+)", r"$\1", a)
+                + ":$"
+                + re.sub(r"(\d+)", r"$\1", b)
+            )
+            items.append(
+                f'<definedName name="_xlnm._FilterDatabase" localSheetId="{i}" hidden="1">{_text(ref)}</definedName>'
+            )
+    return f"<definedNames>{''.join(items)}</definedNames>" if items else ""
+
+
 def build(sheets: list[Sheet], title: str = "", created: datetime | None = None) -> bytes:
     """Собрать файл .xlsx из листов."""
     strings = _Strings()
-    bodies = [_sheet_xml(sheet, strings) for sheet in sheets]
+    styles = _Styles()
+    bodies = [_sheet_xml(sheet, strings, styles, i) for i, sheet in enumerate(sheets)]
     names = _sheet_names(sheets)
     when = (created or datetime.now(timezone.utc)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     sheet_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
@@ -172,7 +340,9 @@ def build(sheets: list[Sheet], title: str = "", created: datetime | None = None)
         f'{_HEAD}<workbook xmlns="{_NS}" xmlns:r="{_REL}">'
         '<bookViews><workbookView activeTab="0"/></bookViews><sheets>'
         + "".join(f'<sheet name={quoteattr(name)} sheetId="{i}" r:id="rId{i}"/>' for i, name in enumerate(names, 1))
-        + "</sheets></workbook>"
+        + "</sheets>"
+        + _defined_names(sheets, names)
+        + "</workbook>"
     )
     count = len(sheets)
     workbook_rels = (
@@ -193,7 +363,7 @@ def build(sheets: list[Sheet], title: str = "", created: datetime | None = None)
         archive.writestr("docProps/core.xml", core)
         archive.writestr("xl/workbook.xml", workbook)
         archive.writestr("xl/_rels/workbook.xml.rels", workbook_rels)
-        archive.writestr("xl/styles.xml", _STYLES)
+        archive.writestr("xl/styles.xml", styles.xml())
         archive.writestr("xl/sharedStrings.xml", strings.xml())
         for i, body in enumerate(bodies, 1):
             archive.writestr(f"xl/worksheets/sheet{i}.xml", body)

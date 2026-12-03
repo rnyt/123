@@ -350,6 +350,8 @@ def read_xlsx(data: bytes) -> dict[str, list[list[Any]]]:
                 for ch in letters:
                     col = col * 26 + ord(ch) - 64
                 raw = c.findtext("m:v", namespaces=ns)
+                if raw is None:  # пустая ячейка с оформлением (заливка, рамка)
+                    continue
                 value: Any = strings[int(raw)] if c.get("t") == "s" else float(raw) if "." in raw else int(raw)
                 cells.extend([None] * (col - len(cells)))
                 cells[col - 1] = value
