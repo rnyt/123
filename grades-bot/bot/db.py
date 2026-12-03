@@ -206,6 +206,21 @@ MIGRATIONS: list[str] = [
     ALTER TABLE lessons_v7 RENAME TO lessons;
     CREATE INDEX ix_lessons_semester ON lessons(semester_id, weekday, pair);
     """,
+    # v8: расписание и замены с сайта колледжа. Замена может быть предметом не из списка (title),
+    # ЛР/ПР у подгруппы (kind, subgroup); source = 'site' — поставлена ботом по файлу замен.
+    """
+    ALTER TABLE lesson_changes ADD COLUMN title TEXT NOT NULL DEFAULT '';
+    ALTER TABLE lesson_changes ADD COLUMN kind TEXT NOT NULL DEFAULT '';
+    ALTER TABLE lesson_changes ADD COLUMN subgroup INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE lesson_changes ADD COLUMN source TEXT NOT NULL DEFAULT '';
+    ALTER TABLE users ADD COLUMN src_url TEXT;        -- откуда взято расписание на семестр
+    ALTER TABLE users ADD COLUMN src_group TEXT;      -- моя группа в нём («А-206б»)
+    ALTER TABLE users ADD COLUMN src_hash TEXT;       -- какой версии файла расписание поставлено
+    ALTER TABLE users ADD COLUMN src_seen TEXT;       -- о какой новой версии уже сказали
+    ALTER TABLE users ADD COLUMN chg_url TEXT;        -- файл замен
+    ALTER TABLE users ADD COLUMN chg_auto INTEGER NOT NULL DEFAULT 1;  -- ставить замены самому
+    ALTER TABLE users ADD COLUMN chg_seen TEXT;       -- «дата:версия» последних поставленных замен
+    """,
 ]
 
 

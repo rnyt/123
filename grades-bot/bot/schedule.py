@@ -379,14 +379,20 @@ class Timetable:
         if changed is None:
             return [] if self.practice_on(day) is not None else self.planned(day)
         planned = {s.pair: s for s in self.planned(day)}
-        plan = {pair: s.subject_id for pair, s in planned.items()}
-        given = {c.pair: c.subject_id for c in changed if c.pair > 0}
+        given = {c.pair: c for c in changed if c.pair > 0 and (c.subject_id is not None or c.title)}
         slots = []
-        for pair in sorted(set(plan) | set(given)):
-            if pair in given and given[pair] is not None:
-                same = plan.get(pair) == given[pair]
-                kind = planned[pair].kind if same else ""
-                slots.append(Slot(pair, given[pair], "plan" if same else "changed", kind))
+        for pair in sorted(set(planned) | set(given)):
+            if pair in given:
+                c = given[pair]
+                old = planned.get(pair)
+                same = old is not None and (old.subject_id, old.title if old.subject_id is None else "") == (
+                    c.subject_id,
+                    c.title if c.subject_id is None else "",
+                )
+                kind = c.kind or (old.kind if same and old else "")
+                sub = c.subgroup or (old.subgroup if same and old else 0)
+                title = c.title if c.subject_id is None else ""
+                slots.append(Slot(pair, c.subject_id, "plan" if same else "changed", kind, sub, title))
             elif with_cancelled and pair in planned:
                 old = planned[pair]
                 slots.append(Slot(pair, old.subject_id, "cancelled", old.kind, old.subgroup, old.title))

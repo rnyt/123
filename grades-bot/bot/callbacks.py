@@ -167,3 +167,13 @@ class Prc(CallbackData, prefix="pr"):
     a: str
     s: int = 0
     v: int = 0
+
+
+class Site(CallbackData, prefix="sw"):
+    """Вопросы по заменам с сайта: a = g (моя подгруппа v), k (вид пары у подгруппы: v = 1 ЛР, 2 ПР, 0 обычная)."""
+
+    a: str
+    v: int = 0
+    d: int = 0  # дата: ГГГГММДД
+    p: int = 0  # пара
+    s: int = 0  # предмет

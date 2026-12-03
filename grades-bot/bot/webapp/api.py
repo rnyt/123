@@ -632,3 +632,174 @@ async def op_copy(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
 @op("archive_ask")
 async def op_archive_ask(repo: Repo, user: User, r: Req, bot: Bot | None) -> None:
     await repo.update_semester(user.id, user.semester_id, archive_asked_at=clock.now())
+
+
+# ---------------------------------------------------------------- расписание и замены с сайта колледжа
+
+
+async def _fetch(url: str):
+    from .. import source
+
+    if not url:
+        raise ApiError("Вставь ссылку на расписание")
+    try:
+        return await source.fetch(url)
+    except source.SourceError as exc:
+        raise ApiError(str(exc)) from None
+
+
+def _links(links: list[tuple[str, str]]) -> list[dict[str, str]]:
+    return [{"title": t[:80], "url": u} for t, u in links]
+
+
+@op("site_scan")
+async def op_site_scan(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
+    """Скачать расписание по ссылке и показать, какие группы в нём есть."""
+    from .. import source
+
+    f = await _fetch(r.text("url", ""))
+    try:
+        result = source.read_schedule(f)
+    except source.SourceError as exc:
+        raise ApiError(str(exc)) from None
+    groups = [{"name": w.group, "pairs": w.count} for w in result.weeks]
+    r.body["_data"] = {"url": f.url, "groups": groups, "links": _links(result.links)}
+    if groups:
+        return f"Нашёл групп: {len(groups)} — выбери свою"
+    if result.links:
+        return "Это страница сайта — выбери на ней файл с расписанием"
+    raise ApiError(
+        "Не нашёл в файле расписания групп. Такой формат я пока не понимаю — заполни расписание вручную "
+        "(вкладка «Расписание» → «Изменить неделю»)"
+    )
+
+
+async def _site_week(r: Req):
+    from .. import source
+
+    f = await _fetch(r.text("url", ""))
+    group = r.text("group", "")
+    if not group:
+        raise ApiError("Выбери группу")
+    try:
+        weeks = source.read_schedule(f).weeks
+    except source.SourceError as exc:
+        raise ApiError(str(exc)) from None
+    week = source.find_week(weeks, group)
+    if week is None:
+        raise ApiError(f"Группы «{group}» в файле нет")
+    return f, week
+
+
+@op("site_preview")
+async def op_site_preview(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
+    """Неделя группы в формате бота и какие предметы будут созданы — до сохранения."""
+    from ..source.sync import preview
+
+    f, week = await _site_week(r)
+    p = preview(week, await lesson_subjects(repo, user))
+    r.body["_data"] = {
+        "url": f.url,
+        "group": week.group,
+        "text": p.text,
+        "create": p.create,
+        "matched": [{"from": a, "to": b} for a, b in p.matched],
+        "electives": p.electives,
+        "pairs": p.pairs,
+    }
+    return f"{week.group}: пар в неделю — {p.pairs}"
+
+
+@op("site_apply")
+async def op_site_apply(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
+    """Поставить расписание: создать недостающие предметы и записать неделю."""
+    from ..source.sync import preview
+
+    user = await repo.ensure_semester(user)
+    f, week = await _site_week(r)
+    p = preview(week, await lesson_subjects(repo, user))
+    text = r.text("text", "") or p.text
+    if not has_day_prefix(text):
+        raise ApiError("Начни с дня недели: «Пн: …»")
+    created: list[str] = []
+    if p.create:
+        added, _ = await repo.add_subjects(user, p.create, okr_count=r.int("okr", 0, MAX_OKR, default=1))
+        created = [s.name for s in added]
+    parsed, problems = parse_week(text, await lesson_subjects(repo, user))
+    days = {wd: x.entries for wd, x in parsed.items()}
+    if not days:
+        raise ApiError(problems_text(problems) if problems else "Не нашёл пар")
+    count = await repo.set_lessons(
+        user, days, {wd: x.kinds for wd, x in parsed.items()}, {wd: x.titles for wd, x in parsed.items()}
+    )
+    fields: dict[str, Any] = {"src_url": f.url, "src_group": week.group, "src_hash": f.digest, "src_seen": f.digest}
+    if r.bool("changes") and not user.chg_url:
+        guess = r.text("changes_url", "")
+        if guess:
+            fields["chg_url"] = guess
+    await repo.update_user(user.id, **fields)
+    notice = f"✅ Расписание {week.group} поставлено — пар: {count}"
+    if created:
+        notice += f"\n➕ Новые предметы: {', '.join(created[:12])}" + ("…" if len(created) > 12 else "")
+        notice += "\nПереименовать можно в карточке предмета — в расписании имя поменяется само"
+    return notice + ("\n⚠️ " + problems_text(problems) if problems else "")
+
+
+@op("site_changes")
+async def op_site_changes(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
+    """Настроить замены: ссылка, группа, ставить ли самому. Сразу проверяет файл и ставит замены."""
+    from .. import source
+    from ..source.sync import CACHE, apply_changes, changes_message
+
+    url = r.text("url", "")
+    auto = r.bool("auto") if r.has("auto") else True
+    if not url:
+        await repo.update_user(user.id, chg_url=None, chg_seen=None)
+        return "🔕 Замены с сайта выключены"
+    group = r.text("group", "") or user.src_group or ""
+    if not group:
+        raise ApiError("Сначала выбери свою группу")
+    f = await _fetch(url)
+    today = today_of(user)
+    try:
+        doc, links = source.read_changes(f, today)
+    except source.SourceError as exc:
+        raise ApiError(str(exc)) from None
+    if not doc.rows:
+        if links:
+            r.body["_data"] = {"links": _links(links)}
+            return "Это страница сайта — выбери на ней файл с заменами"
+        raise ApiError("Не нашёл в файле замен ни одной группы. Такой формат я пока не понимаю")
+    CACHE.fetched[f.url] = (clock.now(), f)
+    user = await repo.update_user(user.id, chg_url=f.url, chg_auto=auto, src_group=group)
+    rows = doc.for_group(group)
+    day = f"{WEEKDAYS[doc.day.weekday()]} {doc.day:%d.%m}" if doc.day else "дата не найдена"
+    data: dict[str, Any] = {"day": doc.day.isoformat() if doc.day else None, "groups": doc.groups(), "rows": []}
+    for row in rows:
+        data["rows"].append({"pairs": row.pairs_text, "old": row.old, "new": row.new, "room": row.room})
+    r.body["_data"] = data
+    notice = f"✅ Замены подключены. В файле — {day}, групп: {len(doc.groups())}"
+    if not rows:
+        return notice + f"\nДля {group} замен в этом файле нет"
+    if doc.day is None or doc.day < today:
+        return notice + "\nФайл старый — новые замены поставлю, как только появятся"
+    applied = await apply_changes(repo, user, doc)
+    if applied is not None:
+        await repo.update_user(user.id, chg_seen=f"{doc.day.isoformat()}:{f.digest}:{user.subgroup}")
+        if bot is not None:
+            from ..source.sync import _app, changes_keyboard
+
+            try:
+                await bot.send_message(
+                    user.id, changes_message(applied), reply_markup=changes_keyboard(applied, _app())
+                )
+            except Exception:  # noqa: BLE001 — сообщение в чат не главное
+                pass
+        return notice + "\n" + "\n".join(applied.lines[:6])
+    return notice
+
+
+@op("site_off")
+async def op_site_off(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
+    await repo.update_user(user.id, src_url=None, src_hash=None, src_seen=None, chg_url=None, chg_seen=None)
+    return "🔕 Сайт колледжа отключён — расписание осталось как есть"

@@ -2,9 +2,9 @@
 
 from aiogram import Router
 
-from . import admin, launcher, menu, plan, practice, session, settings, start, subjects, text, works
+from . import admin, launcher, menu, plan, practice, session, settings, site, start, subjects, text, works
 
-ORDER = (admin, launcher, start, menu, plan, practice, session, subjects, works, settings, text)
+ORDER = (admin, site, launcher, start, menu, plan, practice, session, subjects, works, settings, text)
 
 
 def build_router() -> Router:

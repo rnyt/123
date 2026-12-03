@@ -31,6 +31,7 @@ _USER_FIELDS = {
     "name", "username", "onboarded", "scale", "pass_mark", "semester_id", "remind_every", "remind_time",
     "skip_sunday", "works_reminders", "tz", "clean_chat", "panel_msg_id", "last_data_at",
     "last_reminded_at", "snooze_until", "blocked", "final_mode", "calc_mode", "bells", "subgroup",
+    "src_url", "src_group", "src_hash", "src_seen", "chg_url", "chg_auto", "chg_seen",
 }  # fmt: skip
 _SEMESTER_FIELDS = {
     "title", "course", "term", "session_start", "session_end", "holidays_start", "holidays_end",
@@ -132,6 +133,13 @@ class Repo:
     async def set_panel(self, uid: int, message_id: int | None) -> None:
         async with self.tx() as db:
             await db.execute("UPDATE users SET panel_msg_id = ? WHERE id = ?", (message_id, uid))
+
+    async def site_users(self) -> list[User]:
+        """Кто взял расписание или замены с сайта колледжа."""
+        rows = await self._all(
+            "SELECT * FROM users WHERE blocked = 0 AND src_group IS NOT NULL AND (src_url IS NOT NULL OR chg_url IS NOT NULL)"
+        )
+        return [User.from_row(r) for r in rows]
 
     async def reminder_candidates(self) -> list[User]:
         rows = await self._all("SELECT * FROM users WHERE onboarded = 1 AND blocked = 0")
@@ -305,19 +313,31 @@ class Repo:
         )
         return [Change.from_row(r) for r in rows]
 
-    async def set_change(self, user: User, day: str, entries: Sequence[tuple[int, int | None]]) -> None:
-        """Пары на конкретный день вместо расписания: [(пара, предмет или None — пары нет)]."""
+    async def set_change(self, user: User, day: str, entries: Sequence[tuple[Any, ...]], source: str = "") -> None:
+        """Пары на конкретный день вместо расписания.
+
+        entries: (пара, предмет или None) или (пара, предмет, название, вид, подгруппа) —
+        название — для пары не из списка предметов (факультатив, «Физ-ра» по замене).
+        """
         own = await self._own_subject_ids(user)
+        rows: list[tuple[int, int | None, str, str, int]] = [(0, None, "", "", 0)]
+        for entry in entries:
+            pair, sid, title, kind, subgroup = (*entry, "", "", 0)[:5]
+            if sid is not None and sid not in own:
+                sid = None
+            if sid is None and not title:
+                continue
+            rows.append((pair, sid, title or "", kind or "", subgroup or 0))
         async with self.tx() as db:
             await db.execute(
                 "DELETE FROM lesson_changes WHERE user_id = ? AND semester_id = ? AND day = ?",
                 (user.id, user.semester_id, day),
             )
-            rows = [(0, None), *[(p, sid) for p, sid in entries if sid is None or sid in own]]
-            for pair, sid in rows:
+            for pair, sid, title, kind, subgroup in rows:
                 await db.execute(
-                    "INSERT INTO lesson_changes (user_id, semester_id, day, pair, subject_id) VALUES (?, ?, ?, ?, ?)",
-                    (user.id, user.semester_id, day, pair, sid),
+                    "INSERT INTO lesson_changes (user_id, semester_id, day, pair, subject_id, title, kind, subgroup,"
+                    " source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (user.id, user.semester_id, day, pair, sid, title, kind, subgroup, source),
                 )
 
     async def clear_change(self, user: User, day: str) -> int:

@@ -81,8 +81,15 @@ class User(Row):
     calc_mode: str
     bells: str | None = None  # своё время пар: «08:30-10:00,10:10-11:40»; None — стандартное
     subgroup: int = 0  # моя подгруппа на ЛР и ПР; 0 — группу не делят
+    src_url: str | None = None  # расписание с сайта колледжа
+    src_group: str | None = None
+    src_hash: str | None = None
+    src_seen: str | None = None
+    chg_url: str | None = None  # замены с сайта
+    chg_auto: bool = True
+    chg_seen: str | None = None
 
-    BOOL = frozenset({"onboarded", "skip_sunday", "works_reminders", "clean_chat", "blocked"})
+    BOOL = frozenset({"onboarded", "skip_sunday", "works_reminders", "clean_chat", "blocked", "chg_auto"})
 
     @property
     def grade_min(self) -> int:
@@ -231,3 +238,7 @@ class Change(Row):
     day: str
     pair: int
     subject_id: int | None
+    title: str = ""  # предмет не из списка («Физ-ра» по замене) — показываем название
+    kind: str = ""  # lab / prac — замена на ЛР или ПР
+    subgroup: int = 0
+    source: str = ""  # site — поставил бот по замене с сайта

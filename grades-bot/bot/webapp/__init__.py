@@ -237,6 +237,13 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
             "final_mode": user.final_mode,
             "subgroup": user.subgroup,
         },
+        "site": {
+            "url": user.src_url or "",
+            "group": user.src_group or "",
+            "changes_url": user.chg_url or "",
+            "changes_auto": bool(user.chg_auto),
+            "update": bool(user.src_seen and user.src_seen != user.src_hash),
+        },
         "sem": {
             "id": semester.id if semester else None,
             "course": semester.course if semester else None,
@@ -398,6 +405,8 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
             answer["ids"] = body["_ids"]
         if "_previous" in body:
             answer["previous"] = body["_previous"]
+        if "_data" in body:
+            answer["data"] = body["_data"]
         return web.json_response(answer)
 
     @web.middleware

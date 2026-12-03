@@ -1,0 +1,212 @@
+"""Расписание и замены с сайта колледжа: скачать по ссылке, понять формат, найти группу.
+
+Поддерживается: PDF-сетка (группы колонками), таблицы в Excel (.xlsx), Word (.docx), на веб-странице
+и в Google Таблицах. Если по ссылке страница со ссылками на файлы — вернём эти ссылки на выбор.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import re
+from dataclasses import dataclass, field
+from datetime import date
+from urllib.parse import urljoin, urlparse
+
+import aiohttp
+
+from bot.source.changes import ChangesDoc, find_date, group_key, parse_changes, parse_rows
+from bot.source.grid import Week, parse_schedule
+from bot.source.pdf import NotPdf
+from bot.source.tables import decode_html, docx_tables, html_tables, xlsx_tables
+from bot.source.tablesched import changes_rows, schedule_from_grids
+
+log = logging.getLogger(__name__)
+
+MAX_BYTES = 15 * 1024 * 1024
+TIMEOUT = 40
+DOC_EXT = (".pdf", ".docx", ".xlsx", ".doc", ".xls")
+_GSHEET = re.compile(r"https://docs\.google\.com/spreadsheets/d/([\w-]+)")
+_GDOC = re.compile(r"https://docs\.google\.com/document/d/([\w-]+)")
+_GDRIVE = re.compile(r"https://drive\.google\.com/(?:file/d/|open\?id=)([\w-]+)")
+
+__all__ = [
+    "ChangesDoc",
+    "Fetched",
+    "SourceError",
+    "Week",
+    "fetch",
+    "find_week",
+    "group_key",
+    "read_changes",
+    "read_schedule",
+]
+
+
+class SourceError(Exception):
+    """Понятная пользователю причина, почему не получилось."""
+
+
+@dataclass(slots=True)
+class Fetched:
+    url: str
+    data: bytes
+    ctype: str = ""
+
+    @property
+    def digest(self) -> str:
+        return hashlib.sha256(self.data).hexdigest()[:16]
+
+    @property
+    def kind(self) -> str:
+        head = self.data[:8]
+        path = urlparse(self.url).path.lower()
+        if head.lstrip().startswith(b"%PDF"):
+            return "pdf"
+        if head.startswith(b"PK"):
+            if b"word/" in self.data[:4000] or path.endswith(".docx"):
+                return "docx"
+            if b"xl/" in self.data[:4000] or path.endswith(".xlsx"):
+                return "xlsx"
+            return "zip"
+        if head.startswith(b"\xd0\xcf\x11\xe0"):
+            return "xls" if path.endswith(".xls") else "doc"
+        if "html" in self.ctype or self.data.lstrip()[:1] == b"<":
+            return "html"
+        return "unknown"
+
+
+@dataclass(slots=True)
+class ScheduleResult:
+    weeks: list[Week] = field(default_factory=list)
+    links: list[tuple[str, str]] = field(default_factory=list)  # (название, адрес) — если это страница
+
+
+def normalize_url(url: str) -> str:
+    url = url.strip().replace("\\", "/")
+    if not re.match(r"^https?://", url, re.I):
+        url = "https://" + url.lstrip("/")
+    if m := _GSHEET.match(url):
+        return f"https://docs.google.com/spreadsheets/d/{m.group(1)}/export?format=xlsx"
+    if m := _GDOC.match(url):
+        return f"https://docs.google.com/document/d/{m.group(1)}/export?format=docx"
+    if m := _GDRIVE.match(url):
+        return f"https://drive.google.com/uc?export=download&id={m.group(1)}"
+    return url
+
+
+async def fetch(url: str, session: aiohttp.ClientSession | None = None) -> Fetched:
+    url = normalize_url(url)
+    host = urlparse(url).hostname or ""
+    if not host or host in ("localhost",) or host.startswith(("127.", "10.", "192.168.", "169.254.")):
+        raise SourceError("Нужна обычная ссылка на сайт")
+    own = session is None
+    session = session or aiohttp.ClientSession(
+        timeout=aiohttp.ClientTimeout(total=TIMEOUT),
+        headers={"User-Agent": "Mozilla/5.0 (grades-bot schedule)"},
+        trust_env=True,
+    )
+    try:
+        async with session.get(url, allow_redirects=True) as resp:
+            if resp.status == 404:
+                raise SourceError("По ссылке ничего нет (404) — файл могли переименовать")
+            if resp.status >= 400:
+                raise SourceError(f"Сайт ответил ошибкой {resp.status}")
+            if (resp.content_length or 0) > MAX_BYTES:
+                raise SourceError("Файл слишком большой")
+            data = b""
+            async for chunk in resp.content.iter_chunked(65536):
+                data += chunk
+                if len(data) > MAX_BYTES:
+                    raise SourceError("Файл слишком большой")
+            return Fetched(str(resp.url), data, resp.headers.get("Content-Type", "").lower())
+    except (aiohttp.ClientError, TimeoutError) as exc:
+        raise SourceError("Не получилось открыть сайт — проверь ссылку или попробуй позже") from exc
+    finally:
+        if own:
+            await session.close()
+
+
+def _page_links(f: Fetched) -> list[tuple[str, str]]:
+    _, links = html_tables(decode_html(f.data))
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for href, text in links:
+        href = href.strip().replace("\\", "/")
+        full = urljoin(f.url, href)
+        path = urlparse(full).path.lower()
+        doc = path.endswith(DOC_EXT) or "docs.google.com" in full or "drive.google.com" in full
+        if not doc or full in seen:
+            continue
+        seen.add(full)
+        out.append((text or path.rsplit("/", 1)[-1], full))
+    # Сначала то, что похоже на расписание и замены.
+    out.sort(key=lambda t: 0 if re.search(r"распис|замен|измен", t[0], re.I) else 1)
+    return out[:30]
+
+
+def _old_format(kind: str) -> SourceError:
+    what = "Excel (.xls)" if kind == "xls" else "Word (.doc)"
+    return SourceError(f"Это старый формат {what} — его я не читаю. Нужен PDF, .xlsx, .docx или страница сайта")
+
+
+def read_schedule(f: Fetched) -> ScheduleResult:
+    kind = f.kind
+    try:
+        if kind == "pdf":
+            return ScheduleResult(parse_schedule(f.data))
+        if kind == "xlsx":
+            return ScheduleResult(schedule_from_grids(xlsx_tables(f.data)))
+        if kind == "docx":
+            return ScheduleResult(schedule_from_grids(docx_tables(f.data)[0]))
+        if kind == "html":
+            grids, _ = html_tables(decode_html(f.data, _charset(f.ctype)))
+            return ScheduleResult(schedule_from_grids(grids), _page_links(f))
+    except NotPdf as exc:
+        raise SourceError(str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 — любой мусор в файле
+        log.warning("Не разобрал расписание %s: %s", f.url, exc)
+        raise SourceError("Файл не получилось прочитать") from exc
+    if kind in ("xls", "doc"):
+        raise _old_format(kind)
+    raise SourceError("Не понял, что это за файл")
+
+
+def read_changes(f: Fetched, today: date) -> tuple[ChangesDoc, list[tuple[str, str]]]:
+    kind = f.kind
+    try:
+        if kind == "pdf":
+            return parse_changes(f.data, today), []
+        if kind in ("docx", "xlsx", "html"):
+            if kind == "docx":
+                grids, text = docx_tables(f.data)
+            elif kind == "xlsx":
+                grids = xlsx_tables(f.data)
+                text = "\n".join(c.text for g in grids for row in g[:15] for c in row if c.text)
+            else:
+                html = decode_html(f.data, _charset(f.ctype))
+                grids, _ = html_tables(html)
+                text = re.sub(r"<[^>]+>", " ", html)
+            rows, hours = parse_rows(changes_rows(grids))
+            top = text[:3000].lower()
+            parity = 2 if "знаменат" in top else 1 if "числит" in top else 0
+            doc = ChangesDoc(find_date(text[:3000], today), parity, rows, hours)
+            return doc, _page_links(f) if kind == "html" else []
+    except NotPdf as exc:
+        raise SourceError(str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Не разобрал замены %s: %s", f.url, exc)
+        raise SourceError("Файл не получилось прочитать") from exc
+    if kind in ("xls", "doc"):
+        raise _old_format(kind)
+    raise SourceError("Не понял, что это за файл")
+
+
+def _charset(ctype: str) -> str | None:
+    m = re.search(r"charset=([\w-]+)", ctype)
+    return m.group(1) if m else None
+
+
+def find_week(weeks: list[Week], group: str) -> Week | None:
+    key = group_key(group)
+    return next((w for w in weeks if group_key(w.group) == key), None)

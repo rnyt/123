@@ -22,6 +22,7 @@ from .lowmem import is_enabled as low_memory
 from .reminders import reminder_loop
 from .repo import Repo
 from .screens import set_webapp_url
+from .source.sync import site_loop
 from .storage import SQLiteStorage
 
 log = logging.getLogger("bot")
@@ -80,6 +81,7 @@ async def run(config: Config) -> None:
         else:
             await setup_menu_button(bot, config.webapp_url)
         tasks.append(asyncio.create_task(reminder_loop(bot, repo, dp["panel"], storage, config.reminder_check_seconds)))
+        tasks.append(asyncio.create_task(site_loop(bot, repo)))
         log.info("Бот @%s запущен. Владелец: %s. База: %s", me.username, config.owner, config.db_path)
         log.info(
             "✅ Всё работает: открой t.me/%s и нажми /start. Бот отвечает, пока запущен этот процесс.", me.username
