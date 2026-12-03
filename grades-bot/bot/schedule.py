@@ -449,8 +449,12 @@ class Progress:
 
     @property
     def lab_done(self) -> int:
-        """Часы ЛР и ПР: по меткам в расписании или по записанным работам — что больше, плюс поправка."""
-        return max(0, max(self.lab_held, self.works) * PAIR_HOURS + self.lab_adj)
+        """Часы ЛР и ПР: по меткам в расписании или по записанным работам — что больше, плюс поправка.
+
+        Больше, чем по плану, не бывает: метка «пр» стоит каждую неделю, а часы на ЛР/ПР кончаются раньше.
+        """
+        done = max(0, max(self.lab_held, self.works) * PAIR_HOURS + self.lab_adj)
+        return min(done, self.lab_hours) if self.lab_hours else done
 
     @property
     def has_lab(self) -> bool:
