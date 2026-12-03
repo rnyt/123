@@ -40,6 +40,7 @@ _SEMESTER_FIELDS = {
 _SUBJECT_FIELDS = {
     "name", "short", "okr_count", "control", "exam_grade", "credit", "project", "project_grade", "general",
     "prev_marks", "hours", "lab_hours", "practice", "practice_start", "practice_end", "practice_grade", "practice_mode",
+    "hours_adj", "lab_adj",
 }  # fmt: skip
 HAS_LETTERS = re.compile(r"[^\W\d_]")
 

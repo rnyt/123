@@ -221,6 +221,12 @@ MIGRATIONS: list[str] = [
     ALTER TABLE users ADD COLUMN chg_auto INTEGER NOT NULL DEFAULT 1;  -- ставить замены самому
     ALTER TABLE users ADD COLUMN chg_seen TEXT;       -- «дата:версия» последних поставленных замен
     """,
+    # v9: ручная поправка прошедших часов — когда пары были до того, как их внесли в расписание,
+    # или расписание неточное. В часах, может быть отрицательной.
+    """
+    ALTER TABLE subjects ADD COLUMN hours_adj INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE subjects ADD COLUMN lab_adj INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 

@@ -139,7 +139,7 @@ def today_line(table: Timetable | None, subjects: Sequence[Subject], user: User)
 # ---------------------------------------------------------------- карточка предмета
 
 
-def subject_plan_lines(table: Timetable | None, subject: Subject, user: User) -> list[str]:
+def subject_plan_lines(table: Timetable | None, subject: Subject, user: User, works: int = 0) -> list[str]:
     if table is None or subject.practice:
         return []
     has_lessons = any(x.subject_id == subject.id for x in table.lessons)
@@ -148,7 +148,7 @@ def subject_plan_lines(table: Timetable | None, subject: Subject, user: User) ->
             return [f"⏱ По плану {plural(subject.hours, HOUR_FORMS)} · добавь предмет в 🗓 Расписание — посчитаю пары"]
         return []
     now = now_local(user)
-    p = progress(table, subject, now)
+    p = progress(table, subject, now, works)
     return progress_lines(p, now.date(), weekly_line(table, subject))
 
 
@@ -171,12 +171,12 @@ def progress_lines(p: Progress, today: date, weekly: str | None) -> list[str]:
             lines.append(f"⏱ Прошло ~{p.hours_done} из {p.hours} ч · осталось ~{plural(p.left_pairs or 0, PAIR_FORMS)}")
     else:
         lines.append(f"⏱ Прошло ~{plural(p.held, PAIR_FORMS)} ({p.hours_done} ч) · часы по плану можно указать в ⚙️")
-    if p.lab_planned and p.lab_hours and p.lab_held * PAIR_HOURS >= p.lab_hours:
+    if p.has_lab and p.lab_hours and p.lab_done >= p.lab_hours:
         lines.append(f"🔬 Все {p.lab_hours} ч ЛР и ПР уже прошли (примерно)")
-    elif p.lab_planned:
-        lab = f"🔬 ЛР и ПР: прошло ~{p.lab_held * PAIR_HOURS} ч"
+    elif p.lab_planned or p.works or p.lab_adj:
+        lab = f"🔬 ЛР и ПР: прошло ~{p.lab_done} ч"
         if p.lab_hours:
-            left = max(p.lab_hours - p.lab_held * PAIR_HOURS, 0)
+            left = max(p.lab_hours - p.lab_done, 0)
             lab += f" из {p.lab_hours} · осталось ~{plural(-(-left // PAIR_HOURS), WORK_FORMS)} по {PAIR_HOURS} ч"
         lines.append(lab)
     elif p.lab_hours:

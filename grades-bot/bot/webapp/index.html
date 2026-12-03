@@ -140,7 +140,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 .toggle.on { background: var(--good); }
 .toggle.on::after { left: 21px; }
 .stepper { display: flex; align-items: center; gap: 10px; }
-.stepper button { width: 34px; height: 34px; border-radius: 10px; background: var(--soft); color: var(--accent); font-size: 18px; font-weight: 700; }
+.stepper button { min-width: 34px; padding: 0 8px; height: 34px; border-radius: 10px; background: var(--soft); color: var(--accent); font-size: 18px; font-weight: 700; }
 .stepper b { min-width: 18px; text-align: center; }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 20px; background: var(--soft); color: var(--accent); font-weight: 600; font-size: 13px; }
 .pill.ghost { background: var(--bg); color: var(--text); }
@@ -426,6 +426,7 @@ function subjectSheet() {
     ${pad("pick")}
     <div class="row"><button class="btn ghost" onclick="S.picked.pop();drawPicked()">⌫</button><button class="btn" id="save" onclick="saveGrades()" disabled>Сохранить</button></div>
     <div class="help">Нажми на оценку вверху, чтобы удалить её.</div>`;
+  if (!s.practice) html += hoursBlock(s);
   if (!s.practice) {
     if (s.okr.length) html += `<h3>ОКР</h3><div class="slots">${s.okr.map((o) => `<button class="slot" onclick="okrPick(${o.slot})"><b style="color:${color(o.v)}">${o.v ?? "—"}</b><span>ОКР ${s.okr.length > 1 ? o.slot : ""}</span></button>`).join("")}</div>`;
     html += sessionBlock(s);
@@ -433,6 +434,23 @@ function subjectSheet() {
   }
   html += settingsBlock(s) + `</div>`;
   return html;
+}
+
+/* Прошедшие часы: если пары были до расписания или оно неточное — поправить ±2 ч (одна пара). */
+function hoursBlock(s) {
+  const p = s.plan;
+  if (!p) return s.hours ? `<div class="help">⏱ По плану ${s.hours} ч — добавь предмет в расписание, и я посчитаю прошедшие часы.</div>` : "";
+  const step = (label, value, key, cur) => `<div class="item"><span class="grow">${label}</span><span class="stepper">
+    <button onclick="act('subject_set',{id:${s.id},${key}:${cur - 2}},{quiet:true})">−2</button><b>${value}</b>
+    <button onclick="act('subject_set',{id:${s.id},${key}:${cur + 2}},{quiet:true})">+2</button></span></div>`;
+  const lab = p.lab ? p.lab[0] : 0;
+  const note = [p.adj ? `часы ${p.adj > 0 ? "+" : ""}${p.adj}` : "", p.lab_adj ? `ЛР/ПР ${p.lab_adj > 0 ? "+" : ""}${p.lab_adj}` : ""].filter(Boolean).join(", ");
+  return `<h3>Часы</h3>
+    <div class="list">
+      ${step("⏱ Прошло часов" + (p.hours ? ` <span class="small muted">из ${p.hours}</span>` : ""), p.done, "hours_adj", p.adj)}
+      ${step("🔬 Из них ЛР и ПР" + (p.lab && p.lab[1] ? ` <span class="small muted">из ${p.lab[1]}</span>` : ""), lab, "lab_adj", p.lab_adj)}
+    </div>
+    <div class="help">Считаю по расписанию, а ЛР и ПР — ещё и по записанным работам (каждая — 2 ч). Если пары были до того, как ты завёл расписание, или где-то не сходится — поправь кнопками.${note ? ` Поправка: ${note} ч · <a href="#" onclick="act('subject_set',{id:${s.id},hours_adj:0,lab_adj:0});return false">сбросить</a>` : ""}</div>`;
 }
 
 function gradeMenu(gid, v, okr) {
@@ -533,7 +551,8 @@ function settingsBlock(s) {
     </div>
     <div class="row"><label class="field" style="flex:1;margin:0"><span>Часов по плану</span><input type="number" id="sHours" value="${s.hours ?? ""}" inputmode="numeric" placeholder="72"></label>
     <label class="field" style="flex:1;margin:0"><span>Из них ЛР и ПР</span><input type="number" id="sLab" value="${s.lab_hours ?? ""}" inputmode="numeric" placeholder="16"></label></div>
-    <div class="row" style="margin:10px 0"><button class="btn ghost" style="flex:1" onclick="act('subject_set',{id:S.subj,hours:+val('sHours')||null,lab_hours:+val('sLab')||null})">Сохранить часы</button></div>`;
+    <div class="row" style="margin:10px 0"><button class="btn ghost" style="flex:1" onclick="act('subject_set',{id:S.subj,hours:+val('sHours')||null,lab_hours:+val('sLab')||null})">Сохранить часы</button>
+      ${s.hours || s.lab_hours || (s.plan && (s.plan.adj || s.plan.lab_adj)) ? `<button class="btn ghost" style="flex:.7" onclick="confirmBox('Убрать часы по плану и поправки?',()=>act('subject_set',{id:S.subj,hours:null,lab_hours:null,hours_adj:0,lab_adj:0}))">Убрать часы</button>` : ""}</div>`;
   }
   h += `<div class="list">${row("⬆️ Выше в списке", null, "act('subject_move',{id:S.subj,delta:-1},{quiet:true})")}${row("⬇️ Ниже в списке", null, "act('subject_move',{id:S.subj,delta:1},{quiet:true})")}
     ${row("🗑 Удалить предмет", null, `confirmBox('Удалить предмет вместе с оценками?',()=>act('subject_delete',{id:S.subj},{close:true}))`, "danger")}</div>`;

@@ -191,3 +191,42 @@ async def test_chat_is_only_a_door_to_the_app(env) -> None:
         assert not any(v.grades for v in views)
     finally:
         screens.set_webapp_url(None)
+
+
+async def test_hours_count_works_and_manual_fix(env) -> None:
+    """Работы, записанные до меток ЛР в расписании, идут в часы ЛР/ПР; прошедшие часы можно поправить и убрать."""
+    await env.repo.ensure_user(777, "Аня", "anya")
+    app = make_app(env.repo, TOKEN)
+    auth = {"Authorization": "tma " + init_data()}
+    async with TestClient(TestServer(app)) as http:
+
+        async def do(op: str, expect: int = 200, **body):
+            resp = await http.post("/api/do", headers=auth, json={"op": op, **body})
+            data = await resp.json()
+            assert resp.status == expect, data
+            return data
+
+        def tm(res):
+            return next(s for s in res["state"]["subjects"] if s["name"] == "Основы ТМ")
+
+        await do("semester", course=2, term=1)
+        sid = (await do("subjects_add", text="Основы ТМ"))["state"]["subjects"][0]["id"]
+        await do("week", text="Пн: Основы ТМ\nСр: Основы ТМ")  # без меток лр/пр
+        res = await do("subject_set", id=sid, hours=32, lab_hours=8)
+        before = tm(res)["plan"]
+        assert before["lab"] == [0, 8] and before["adj"] == 0
+
+        await do("works_add", id=sid, kind="lab", count=1)
+        res = await do("works_add", id=sid, kind="prac", count=1)
+        assert tm(res)["plan"]["lab"] == [4, 8]  # ЛР 1 и ПР 1 — по 2 часа
+
+        res = await do("subject_set", id=sid, hours_adj=2, lab_adj=-2)
+        plan = tm(res)["plan"]
+        assert plan["done"] == before["done"] + 2 and plan["lab"] == [2, 8]
+        assert (plan["adj"], plan["lab_adj"]) == (2, -2)
+        assert "от -400 до 400" in (await do("subject_set", 400, id=sid, hours_adj=-999))["error"]
+
+        res = await do("subject_set", id=sid, hours=None, lab_hours=None, hours_adj=0, lab_adj=0)
+        s = tm(res)
+        assert s["hours"] is None and s["lab_hours"] is None
+        assert s["plan"]["hours"] is None and s["plan"]["lab"] == [4, None] and s["plan"]["adj"] == 0

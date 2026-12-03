@@ -436,10 +436,22 @@ class Progress:
     lab_held: int = 0  # прошло пар ЛР/ПР (если в расписании они отмечены)
     lab_planned: int = 0
     lab_hours: int | None = None
+    works: int = 0  # записано работ (ЛР + ПР): каждая — пара, которая уже была
+    hours_adj: int = 0  # ручная поправка, ч
+    lab_adj: int = 0
 
     @property
     def hours_done(self) -> int:
-        return self.held * PAIR_HOURS
+        return max(0, self.held * PAIR_HOURS + self.hours_adj)
+
+    @property
+    def lab_done(self) -> int:
+        """Часы ЛР и ПР: по меткам в расписании или по записанным работам — что больше, плюс поправка."""
+        return max(0, max(self.lab_held, self.works) * PAIR_HOURS + self.lab_adj)
+
+    @property
+    def has_lab(self) -> bool:
+        return bool(self.lab_planned or self.lab_hours or self.works or self.lab_adj)
 
     @property
     def left_pairs(self) -> int | None:
@@ -452,7 +464,7 @@ class Progress:
         return self.hours is not None and self.hours_done >= self.hours
 
 
-def progress(table: Timetable, subject: Subject, now: datetime) -> Progress:
+def progress(table: Timetable, subject: Subject, now: datetime, works: int = 0) -> Progress:
     held = 0
     planned = 0
     last = nxt = None
@@ -477,7 +489,16 @@ def progress(table: Timetable, subject: Subject, now: datetime) -> Progress:
     short_by = 0
     if need is not None and planned < need:
         short_by = (need - planned) * PAIR_HOURS
-    return Progress(held, planned, last, nxt, subject.hours, end, short_by, lab_held, lab_planned, subject.lab_hours)
+    adj = subject.hours_adj or 0
+    if need is not None and adj:
+        # С поправкой часы могут закончиться раньше или позже — пересчитаем, где именно.
+        target = need - (-(-adj // PAIR_HOURS) if adj > 0 else -((-adj) // PAIR_HOURS))
+        end = next((day for n, (day, _) in enumerate(table.occurrences(subject.id), 1) if n == target), None)
+        short_by = max(0, (target - planned) * PAIR_HOURS) if target > 0 else 0
+    return Progress(
+        held, planned, last, nxt, subject.hours, end, short_by, lab_held, lab_planned, subject.lab_hours,
+        works, adj, subject.lab_adj or 0,
+    )  # fmt: skip
 
 
 def week_of(day: date) -> tuple[date, date]:

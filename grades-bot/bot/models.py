@@ -152,6 +152,8 @@ class Subject(Row):
     practice_grade: int | None = None  # отметка за практику от руководителя практики
     practice_mode: str = PRACTICE_MARK  # mark — отметкой, credit — «зачтено / не зачтено»
     lab_hours: int | None = None  # из часов предмета — на лабораторные и практические занятия
+    hours_adj: int = 0  # поправка прошедших часов (±), если расписание считает не так
+    lab_adj: int = 0  # то же для часов ЛР и ПР
 
     BOOL = frozenset({"credit", "project", "general"})
     NULLABLE_BOOL = frozenset({"credit"})

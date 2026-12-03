@@ -222,6 +222,10 @@ async def op_subject_set(repo: Repo, user: User, r: Req, bot: Bot | None) -> str
         fields["hours"] = r.opt_int("hours", 0, 999) or None
     if r.has("lab_hours"):
         fields["lab_hours"] = r.opt_int("lab_hours", 0, 999) or None
+    if r.has("hours_adj"):
+        fields["hours_adj"] = r.int("hours_adj", -400, 400)
+    if r.has("lab_adj"):
+        fields["lab_adj"] = r.int("lab_adj", -400, 400)
     if fields:
         await repo.update_subject(user, subject.id, **fields)
     if r.has("okr_count"):

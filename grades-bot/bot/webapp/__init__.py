@@ -154,12 +154,14 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
                 "phase": practice_phase(s, today),
             }
         elif table is not None and any(x.subject_id == v.id for x in table.lessons):
-            p = progress(table, v.subject, now)
+            p = progress(table, v.subject, now, len(v.labs) + len(v.pracs))
             item["plan"] = {
                 "held": p.held,
                 "hours": p.hours,
                 "done": p.hours_done,
-                "lab": [p.lab_held * 2, p.lab_hours] if (p.lab_hours or p.lab_planned) else None,
+                "lab": [p.lab_done, p.lab_hours] if p.has_lab else None,
+                "adj": p.hours_adj,
+                "lab_adj": p.lab_adj,
                 "end": p.end.strftime("%d.%m") if p.end and not p.finished else None,
                 "finished": p.finished,
             }

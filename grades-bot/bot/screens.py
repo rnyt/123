@@ -908,7 +908,7 @@ async def subject_screen(
         return None
     if v.is_practice:
         return render_practice(user, v, notice, top_rows)
-    plan = subject_plan_lines(await repo.timetable(user), v.subject, user)
+    plan = subject_plan_lines(await repo.timetable(user), v.subject, user, len(v.labs) + len(v.pracs))
     return render_subject(user, v, notice, top_rows, plan)
 
 
