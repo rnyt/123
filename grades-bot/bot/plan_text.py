@@ -13,7 +13,7 @@ from . import clock
 from .dates import fmt_day, to_date
 from .logic import DAY_FORMS, display_name, local_dt, plural, truncate
 from .models import PRACTICE_LABEL, Subject, User
-from .schedule import EVEN, ODD, WEEKDAYS, Progress, Timetable, fmt_when, progress
+from .schedule import EVEN, EVERY, ODD, PARITY_LABEL, WEEKDAYS, Progress, Timetable, fmt_when, progress, week_of
 
 
 def esc(value: object) -> str:
@@ -47,6 +47,16 @@ def practice_phase(s: Subject, today: date) -> str:
 
 def practice_kind(s: Subject) -> str:
     return PRACTICE_LABEL.get(s.practice or "", "Практика")
+
+
+def uses_parity(table: Timetable) -> bool:
+    return any(x.parity != EVERY for x in table.lessons)
+
+
+def week_title(table: Timetable, day: date) -> str:
+    """«Неделя 30.11–06.12 — знаменатель (низ)»."""
+    monday, sunday = week_of(day)
+    return f"Неделя {monday:%d.%m}–{sunday:%d.%m} — <b>{PARITY_LABEL[table.week_parity(day)]}</b>"
 
 
 def now_local(user: User) -> datetime:
@@ -103,6 +113,8 @@ def today_line(table: Timetable | None, subjects: Sequence[Subject], user: User)
         if not slots:
             continue
         when = "Сегодня" if shift == 0 else "Завтра" if shift == 1 else f"{WEEKDAYS[day.weekday()]} {day:%d.%m}"
+        if uses_parity(table):
+            when += f", {PARITY_LABEL[table.week_parity(day)]}"
         items = [f"{s.pair}. {esc(names.get(s.subject_id or 0, '?'))}" for s in slots]
         return f"🏫 {when}: " + " · ".join(items)
     return None

@@ -15,7 +15,10 @@ from ..dates import fmt_day, parse_date
 from ..logic import plural
 from ..plan_text import PAIR_FORMS, now_local
 from ..schedule import (
+    EVEN,
     MAX_HOURS,
+    ODD,
+    PARITY_LABEL,
     WEEKDAYS,
     bells_to_text,
     has_day_prefix,
@@ -24,6 +27,7 @@ from ..schedule import (
     parse_day,
     parse_hours,
     parse_week,
+    week_of,
 )
 from ..screens import esc
 from ..states import Sch
@@ -86,6 +90,29 @@ async def plan_day(cq: CallbackQuery, callback_data: Plan, ctx: Ctx) -> None:
 async def plan_week(cq: CallbackQuery, callback_data: Plan, ctx: Ctx) -> None:
     await ctx.mode()
     await ctx.show(cq, await ps.week_screen(ctx.repo, ctx.user, _clamp(callback_data.v)))
+
+
+@router.callback_query(Plan.filter(F.a.in_({"par1", "par2"})))
+async def plan_parity(cq: CallbackQuery, callback_data: Plan, ctx: Ctx) -> None:
+    """«Эта неделя — знаменатель»: дальше недели чередуются сами."""
+    offset = max(-60, min(60, callback_data.v))
+    await ctx.mode()
+    notice = await set_week_parity(ctx, offset, ODD if callback_data.a == "par1" else EVEN)
+    await ctx.show(cq, await ps.week_screen(ctx.repo, ctx.user, offset, notice))
+
+
+async def set_week_parity(ctx: Ctx, week_offset: int, parity: int) -> str:
+    table = await ctx.repo.timetable(ctx.user)
+    if table is None:
+        return ""
+    day = week_of(now_local(ctx.user).date())[0] + timedelta(weeks=week_offset)
+    await ctx.repo.update_semester(ctx.user.id, ctx.user.semester_id, week_flip=table.flip_for(day, parity))
+    following = day + timedelta(weeks=1)
+    other = PARITY_LABEL[EVEN if parity == ODD else ODD]
+    return (
+        f"✅ Неделя {day:%d.%m}–{day + timedelta(days=6):%d.%m} — {PARITY_LABEL[parity]}, "
+        f"с {following:%d.%m} — {other}, и дальше по очереди."
+    )
 
 
 @router.callback_query(Plan.filter(F.a == "flip"))

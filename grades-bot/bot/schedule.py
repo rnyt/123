@@ -25,7 +25,7 @@ WEEKDAYS = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 WEEKDAYS_FULL = ("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье")
 WEEKDAYS_ACC = ("понедельник", "вторник", "среду", "четверг", "пятницу", "субботу", "воскресенье")
 EVERY, ODD, EVEN = 0, 1, 2
-PARITY_LABEL = {EVERY: "каждую неделю", ODD: "числитель", EVEN: "знаменатель"}
+PARITY_LABEL = {EVERY: "каждую неделю", ODD: "числитель (верх)", EVEN: "знаменатель (низ)"}
 PARITY_SHORT = {EVERY: "", ODD: "числ.", EVEN: "знам."}
 
 # Обычное время пар в колледжах: 2 × 45 минут без перерыва, перемены по 10 минут, большая — 30.
@@ -286,6 +286,12 @@ class Timetable:
             odd = not odd
         return ODD if odd else EVEN
 
+    def flip_for(self, day: date, parity: int) -> bool:
+        """Какой flip нужен, чтобы неделя с днём day стала parity (числитель или знаменатель)."""
+        monday = self.start - timedelta(days=self.start.weekday())
+        odd = ((day - monday).days // 7) % 2 == 0
+        return (ODD if odd else EVEN) != parity
+
     def planned(self, day: date) -> list[Slot]:
         parity = self.week_parity(day)
         found = [
@@ -389,6 +395,12 @@ def progress(table: Timetable, subject: Subject, now: datetime) -> Progress:
     if need is not None and planned < need:
         short_by = (need - planned) * PAIR_HOURS
     return Progress(held, planned, last, nxt, subject.hours, end, short_by)
+
+
+def week_of(day: date) -> tuple[date, date]:
+    """Понедельник и воскресенье недели, в которую попадает день."""
+    monday = day - timedelta(days=day.weekday())
+    return monday, monday + timedelta(days=6)
 
 
 def fmt_when(item: tuple[date, int] | None, today: date | None = None) -> str:

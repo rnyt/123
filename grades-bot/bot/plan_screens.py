@@ -17,7 +17,9 @@ from .plan_text import (
     now_local,
     practice_phase,
     typed,
+    uses_parity,
     week_example,
+    week_title,
 )
 from .repo import Repo
 from .schedule import (
@@ -33,13 +35,15 @@ from .schedule import (
     WEEKDAYS_FULL,
     Timetable,
     fmt_bell,
+    week_of,
 )
-from .screens import Row, Screen, btn, chunks, esc, markup, with_notice
+from .screens import Row, Screen, btn, chunks, esc, mark, markup, with_notice
 
 FORMAT_HELP = [
     "• пары по порядку через запятую: первая, вторая, …",
     "• <code>-</code> — пары нет (окно);",
-    "• <code>Физика/ТОЭ</code> — по числителю Физика, по знаменателю ТОЭ (<code>-/ТОЭ</code> — только по знаменателю);",
+    "• <code>Физика/ТОЭ</code> — числитель (верх) Физика, знаменатель (низ) ТОЭ; "
+    "<code>-/ТОЭ</code> — только по знаменателю;",
     "• можно с номером: <code>3 Физика</code>;",
     "• названия можно сокращать, как при вводе оценок.",
 ]
@@ -69,12 +73,8 @@ def day_lines(table: Timetable, names: dict[int, str], day: date) -> list[str]:
     return [_slot_line(table, names, s.pair, s.subject_id, s.status) for s in slots]
 
 
-def parity_word(table: Timetable, day: date) -> str:
-    return PARITY_LABEL[table.week_parity(day)]
-
-
-def uses_parity(table: Timetable) -> bool:
-    return any(x.parity != EVERY for x in table.lessons)
+def week_offset(day: date, today: date) -> int:
+    return (week_of(day)[0] - week_of(today)[0]).days // 7
 
 
 # ---------------------------------------------------------------- экран «Расписание»
@@ -101,8 +101,7 @@ async def plan_screen(repo: Repo, user: User, offset: int = 0, notice: str | Non
         ]
         rows.append([btn("✏️ Заполнить расписание", Plan(a="edit"))])
     else:
-        info = f"Неделя: <b>{parity_word(table, day)}</b>" if uses_parity(table) else None
-        lines += [x for x in [info] if x]
+        lines.append(week_title(table, day))
         lines += ["", f"<b>{day_title(day, today)}</b>"]
         lines += day_lines(table, _names(subjects), day)
         if day in table.changes:
@@ -114,7 +113,9 @@ async def plan_screen(repo: Repo, user: User, offset: int = 0, notice: str | Non
                 btn("▶️", Plan(a="day", v=offset + 1)),
             ]
         )
-        rows.append([btn("📅 Вся неделя", Plan(a="week", v=offset)), btn("🔁 Замены", Plan(a="chg", v=offset))])
+        rows.append(
+            [btn("📅 Вся неделя", Plan(a="week", v=week_offset(day, today))), btn("🔁 Замены", Plan(a="chg", v=offset))]
+        )
         rows.append([btn("✏️ Изменить расписание", Plan(a="edit"))])
     rows.append([btn("➕ Предмет", Nav(to="add_subj")), btn("🔔 Время пар", Plan(a="bells"))])
     rows.append([btn("⏱ Часы предметов", Plan(a="hours")), btn("📅 Начало занятий", Plan(a="start"))])
@@ -146,25 +147,73 @@ def week_lines(table: Timetable, subjects: Sequence[Subject]) -> list[str]:
     return lines
 
 
+def _dated_week(table: Timetable, subjects: Sequence[Subject], monday: date, today: date) -> list[str]:
+    """Пары по настоящим датам недели: числитель/знаменатель, замены и практика уже учтены."""
+    names = _short_names(subjects)
+    lines = []
+    for shift in range(7):
+        day = monday + timedelta(days=shift)
+        slots = table.day(day)
+        if shift >= STUDY_DAYS and not slots:
+            continue
+        head = f"{WEEKDAYS[day.weekday()]} {day:%d.%m}"
+        head = f"<b>{head}</b>" + (" 👈" if day == today else "")
+        practice = table.practice_on(day)
+        if practice is not None and day not in table.changes:
+            body = f"🏭 {esc(names.get(practice[2], 'практика'))}"
+        elif slots:
+            body = " · ".join(
+                f"{x.pair}. {esc(names.get(x.subject_id or 0, '?'))}" + (" 🔁" if x.status == "changed" else "")
+                for x in slots
+            )
+        elif table.session and day >= table.session[0]:
+            body = "сессия / каникулы"
+        else:
+            body = "—"
+        lines.append(f"{head}: {body}")
+    return lines
+
+
 async def week_screen(repo: Repo, user: User, offset: int = 0, notice: str | None = None) -> Screen:
+    """Неделя по датам. offset — сколько недель от текущей."""
     table = await repo.timetable(user)
     subjects = await repo.list_subjects(user.id, user.semester_id)
     today = now_local(user).date()
-    lines = ["📅 <b>Расписание на неделю</b>", ""]
+    offset = max(-60, min(60, offset))
+    monday = week_of(today)[0] + timedelta(weeks=offset)
+    when = {0: " · эта неделя", 1: " · следующая", -1: " · прошлая"}.get(offset, "")
+    lines = []
+    rows: list[Row] = []
     if table is None or not table.lessons:
-        lines.append("Пока пусто.")
+        lines += ["📅 <b>Расписание на неделю</b>", "", "Пока пусто."]
     else:
-        lines += week_lines(table, subjects)
+        lines += [f"📅 {week_title(table, monday)}{when}", ""]
+        lines += _dated_week(table, subjects, monday, today)
         if uses_parity(table):
+            following = monday + timedelta(weeks=1)
             lines += [
                 "",
-                "<i>«А / Б» — по числителю А, по знаменателю Б.</i>",
-                f"Эта неделя — <b>{parity_word(table, today)}</b>. Если наоборот — нажми «🔀».",
+                f"➡️ Следующая неделя ({following:%d.%m}–{following + timedelta(days=6):%d.%m}) — "
+                f"{PARITY_LABEL[table.week_parity(following)]}.",
+                "<i>Числитель (верх) и знаменатель (низ) чередуются сами каждую неделю. "
+                "Если у вас эта неделя другая — нажми нужную кнопку, дальше всё пойдёт само.</i>",
             ]
-    rows: list[Row] = []
-    if table is not None and uses_parity(table):
-        rows.append([btn("🔀 Поменять числитель и знаменатель", Plan(a="flip", v=offset))])
-    rows.append([btn("✏️ Изменить", Plan(a="edit")), btn("⬅️ Назад", Plan(a="day", v=offset))])
+        rows.append(
+            [
+                btn("◀️ Неделя", Plan(a="week", v=offset - 1)),
+                btn("Эта неделя" if offset else "· Эта ·", Plan(a="week", v=0)),
+                btn("Неделя ▶️", Plan(a="week", v=offset + 1)),
+            ]
+        )
+        if uses_parity(table):
+            current = table.week_parity(monday)
+            rows.append(
+                [
+                    btn(mark(current == ODD, "Числитель (верх)"), Plan(a="par1", v=offset)),
+                    btn(mark(current == EVEN, "Знаменатель (низ)"), Plan(a="par2", v=offset)),
+                ]
+            )
+    rows.append([btn("✏️ Изменить", Plan(a="edit")), btn("⬅️ Назад", Plan(a="day"))])
     return Screen(with_notice(notice, lines), markup(rows))
 
 
@@ -323,12 +372,24 @@ async def onboarding_sched_screen(repo: Repo, user: User, notice: str | None = N
     step = "<b>Шаг 5 из 6.</b> " if not user.onboarded else ""
     lines = [f"{step}🗓 <b>Расписание</b>", ""]
     if table is not None and table.lessons:
-        lines += week_lines(table, subjects) + ["", "Можно отправить ещё дни или поправить — или жми «Дальше»."]
+        lines += week_lines(table, subjects)
+        if uses_parity(table):
+            today = now_local(user).date()
+            lines += ["", f"📅 Сейчас: {week_title(table, today)}. Так? Если нет — нажми нужную кнопку."]
+        lines += ["", "Можно отправить ещё дни или поправить — или жми «Дальше»."]
     else:
         lines += _week_prompt(subjects)
         lines += ["", "<i>Можно пропустить и заполнить потом: кнопка 🗓 Расписание в главном меню.</i>"]
     has = table is not None and bool(table.lessons)
     rows: list[Row] = []
+    if table is not None and uses_parity(table):
+        current = table.week_parity(now_local(user).date())
+        rows.append(
+            [
+                btn(mark(current == ODD, "Сейчас числитель (верх)"), Onb(a="par", v=ODD)),
+                btn(mark(current == EVEN, "Сейчас знаменатель (низ)"), Onb(a="par", v=EVEN)),
+            ]
+        )
     if finish == "main":
         rows.append([btn("✅ Готово" if has else "Пропустить ➡️", Onb(a="done"))])
     else:
@@ -388,8 +449,8 @@ async def practice_list_screen(repo: Repo, user: User, notice: str | None = None
     if subjects:
         for s in subjects:
             v = views.get(s.id)
-            mark = v.final.note if v is not None and v.final is not None else "отметки пока нет"
-            lines.append(f"• <b>{esc(display_name(s.name))}</b> — {practice_phase(s, today)} · {esc(mark)}")
+            status = v.final.note if v is not None and v.final is not None else "отметки пока нет"
+            lines.append(f"• <b>{esc(display_name(s.name))}</b> — {practice_phase(s, today)} · {esc(status)}")
         lines.append("")
     else:
         lines += [

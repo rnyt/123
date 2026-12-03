@@ -13,10 +13,11 @@ from ..context import Ctx
 from ..dates import fmt_range, parse_range
 from ..logic import remind_every_label, split_names
 from ..models import CONTROLS, NONE
+from ..schedule import EVEN, ODD
 from ..screens import ex, today_for
 from ..states import OnbSt
 from .common import Event, go_main, resume_onboarding, subjects_notice
-from .plan import save_hours, save_week
+from .plan import save_hours, save_week, set_week_parity
 
 router = Router(name="start")
 
@@ -248,6 +249,14 @@ async def onb_sched_text(message: Message, ctx: Ctx) -> None:
     _, notice = await save_week(ctx, message.text or "")
     finish = await _finish_mode(ctx)
     await ctx.show(message, await plan_screens.onboarding_sched_screen(ctx.repo, ctx.user, notice, finish))
+
+
+@router.callback_query(Onb.filter(F.a == "par"))
+async def onb_parity(cq: CallbackQuery, callback_data: Onb, ctx: Ctx) -> None:
+    finish = await _finish_mode(ctx)
+    notice = await set_week_parity(ctx, 0, EVEN if callback_data.v == EVEN else ODD)
+    await ctx.mode(OnbSt.sched, finish=finish)
+    await ctx.show(cq, await plan_screens.onboarding_sched_screen(ctx.repo, ctx.user, notice, finish))
 
 
 # ---------------------------------------------------------------- последний шаг: даты сессии и каникул

@@ -171,7 +171,7 @@ async def test_new_user_fills_hours_and_schedule_while_onboarding(env) -> None:
     c: Client = env.client
     await onboard(c, hours="72 54 - 36", schedule=WEEK)
     assert "Готово!" in c.text
-    assert "🏫 Завтра: 1. Физика" in c.text  # среда 15:00 — сегодняшние пары уже прошли
+    assert "🏫 Завтра, числитель (верх): 1. Физика" in c.text  # среда 15:00 — сегодняшние пары уже прошли
     await c.send("матан")
     text = c.text
     assert "🗓 Пары: пн 1-я, ср 2-я" in text
@@ -198,22 +198,27 @@ async def test_schedule_menu_day_week_weekday_and_flip(env) -> None:
     await onboard(c, schedule=WEEK)
     await c.press("🗓 Расписание")
     assert "Ср, 11.11 — сегодня" in c.text and "2. 10:10–11:40 · Высшая математика" in c.text
-    assert "Неделя: <b>числитель</b>" in c.text
+    assert "Неделя 09.11–15.11 — <b>числитель (верх)</b>" in c.text
     await c.press("◀️")
     await c.press("◀️")
     assert "Пн, 09.11" in c.text and "2. 10:10–11:40 · Физика" in c.text
     await c.press("📅 Вся неделя")
-    assert "<b>Пн</b>: 1. Высшая математика · 2. Физика / Программирование" in c.text
-    await c.press("🔀")
-    assert "Эта неделя — <b>знаменатель</b>" in c.text
+    assert "Неделя 09.11–15.11 — <b>числитель (верх)</b> · эта неделя" in c.text
+    assert "<b>Пн 09.11</b>: 1. Высшая математика · 2. Физика" in c.text
+    assert "<b>Ср 11.11</b> 👈: 2. Высшая математика · 3. Английский язык" in c.text
+    assert "Следующая неделя (16.11–22.11) — знаменатель (низ)" in c.text
+    await c.press("Неделя ▶️")
+    assert "Неделя 16.11–22.11 — <b>знаменатель (низ)</b> · следующая" in c.text
+    assert "<b>Пн 16.11</b>: 1. Высшая математика · 2. Программирование" in c.text
     await c.press("Изменить")
+    assert "<b>Пн</b>: 1. Высшая математика · 2. Физика / Программирование" in c.text  # шаблон «верх / низ»
     await c.press("Чт")
     assert "Четверг" in c.text and "1. Физика" in c.text
     await c.send("англ, тоэ")
     assert "Чт: 1 пара" in c.text and "«тоэ» — нет такого предмета" in c.text
     await c.press("Пт")
     await c.send("Ср: матан")  # несколько дней сразу можно и с экрана одного дня
-    assert "Сохранил: Ср — 1 пара" in c.text and "<b>Ср</b>: 1. Высшая математика" in c.text
+    assert "Сохранил: Ср — 1 пара" in c.text and "<b>Ср 11.11</b> 👈: 1. Высшая математика" in c.text
 
 
 async def test_changes_for_a_day(env) -> None:
@@ -245,7 +250,7 @@ async def test_changes_shift_hours_and_menu_line(env) -> None:
     await c.send("-, физ, матан")  # сегодня (ср): вместо матана 2-й парой — физика, матан — 3-й
     await c.press("Назад")
     await c.press("Меню")
-    assert "🏫 Сегодня: 2. Физика · 3. Высшая математика" in c.text
+    assert "🏫 Сегодня, числитель (верх): 2. Физика · 3. Высшая математика" in c.text
     await c.send("матан")
     assert "следующая сегодня, 3-я пара" in c.text and "⏱ Прошло ~40 из 72 ч" in c.text
 
@@ -416,3 +421,43 @@ async def test_practice_is_not_a_lesson_and_not_carried_over(env) -> None:
     assert await env.repo.copy_subjects(user, old, user.semester_id) == 4
     names = [s.name for s in await env.repo.list_subjects(user.id, user.semester_id)]
     assert "Учебная практика" not in names
+
+
+async def test_numerator_and_denominator_alternate_by_themselves(env) -> None:
+    """Пример пользователя: 30.11–06.12 — знаменатель (низ), со следующей недели — числитель (верх)."""
+    c: Client = env.client
+    env.clock.set_local(2026, 12, 3, 9, 0)  # четверг
+    await onboard(c, schedule="Пн: матан/физ\nЧт: англ/программирование")
+    await c.press("🗓 Расписание")
+    assert "Неделя 30.11–06.12 — <b>знаменатель (низ)</b>" in c.text and "1. 08:30–10:00 · Программирование" in c.text
+    await c.press("📅 Вся неделя")
+    assert "<b>Пн 30.11</b>: 1. Физика" in c.text
+    assert "Следующая неделя (07.12–13.12) — числитель (верх)" in c.text
+    await c.press("Неделя ▶️")
+    assert (
+        "Неделя 07.12–13.12 — <b>числитель (верх)</b>" in c.text and "<b>Пн 07.12</b>: 1. Высшая математика" in c.text
+    )
+    await c.press("Неделя ▶️")
+    assert "Неделя 14.12–20.12 — <b>знаменатель (низ)</b>" in c.text
+    # В колледже эта неделя — верх? Одна кнопка, дальше всё чередуется само.
+    await c.press("Эта неделя")
+    await c.press("Числитель (верх)")
+    assert "с 07.12 — знаменатель (низ), и дальше по очереди" in c.text
+    assert "✅ Числитель (верх)" in c.labels and "<b>Пн 30.11</b>: 1. Высшая математика" in c.text
+    await c.press("Неделя ▶️")
+    assert "Неделя 07.12–13.12 — <b>знаменатель (низ)</b>" in c.text
+
+
+async def test_onboarding_asks_which_week_it_is(env) -> None:
+    c: Client = env.client
+    env.clock.set_local(2026, 12, 3, 9, 0)
+    await c.send("/start")
+    await c.press("2 курс")
+    await c.send("Матан, Физика")
+    await c.press("Дальше")
+    await c.press("Дальше")
+    await c.press("Пропустить")
+    await c.send("Пн: матан/физ")
+    assert "Сейчас: Неделя 30.11–06.12 — <b>знаменатель (низ)</b>. Так?" in c.text
+    await c.press("Сейчас числитель (верх)")
+    assert "Неделя 30.11–06.12 — <b>числитель (верх)</b>" in c.text and "Шаг 5 из 6" in c.text
