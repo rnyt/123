@@ -60,6 +60,26 @@ def _forward_done(task: asyncio.Future) -> None:
 _NO_REPLY = (b"pty-req", b"shell")
 
 
+class _AnyListener(dict):
+    """Входящие соединения туннеля — на наш единственный туннель, какой бы адрес ни назвал сервер.
+
+    Мы просим туннель на «localhost:80», а localhost.run присылает соединения со своим адресом
+    (например, доменом ….lhr.life). asyncssh такие не узнаёт и отвечает «No such listener» —
+    в приложении это «no tunnel». Обычный ssh к адресу не придирается, теперь и мы.
+    """
+
+    noted = False
+
+    def get(self, key, default=None):
+        found = super().get(key)
+        if found is None and len(self) == 1:
+            if not _AnyListener.noted:
+                _AnyListener.noted = True
+                log.info("localhost.run шлёт запросы на %s — принимаю", key)
+            return next(iter(self.values()))
+        return found if found is not None else default
+
+
 def _session_factory(asyncssh, lines: asyncio.Queue):
     """Сессия, которая отдаёт вывод сервера построчно в очередь.
 
@@ -119,6 +139,7 @@ async def _session(port: int, on_url: Callable[[str], Awaitable[None]], host: st
         log.info("Подключился к %s, прошу туннель…", host)
         # Как обычный ssh: просьбу о туннеле и сессию — одновременно. localhost.run может отвечать на
         # просьбу только когда сессия (куда он печатает адрес) уже открыта — ждать ответа заранее нельзя.
+        conn._remote_listeners = _AnyListener(conn._remote_listeners)
         forward = asyncio.ensure_future(conn.forward_remote_port("localhost", REMOTE_PORT, "127.0.0.1", port))
         forward.add_done_callback(_forward_done)
         lines: asyncio.Queue[str | None] = asyncio.Queue()

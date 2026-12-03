@@ -58,6 +58,18 @@ def silent_server_requests(monkeypatch) -> None:
     monkeypatch.setattr(SSHServerChannel, "_report_response", no_reply)
 
 
+def own_address_in_connections(monkeypatch) -> None:
+    """Как localhost.run: входящие соединения приходят со своим адресом, а не «localhost:80»."""
+    from asyncssh.connection import SSHServerConnection
+
+    create = SSHServerConnection.create_connection
+
+    async def with_domain(self, factory, remote_host, remote_port, *args, **kwargs):
+        return await create(self, factory, "abc123.lhr.life", 443, *args, **kwargs)
+
+    monkeypatch.setattr(SSHServerConnection, "create_connection", with_domain)
+
+
 async def handle_session(process) -> None:
     if FakeLocalhostRun.session_open is not None:
         FakeLocalhostRun.session_open.set()
@@ -75,6 +87,7 @@ async def test_tunnel_through_fake_localhost_run(monkeypatch) -> None:
     monkeypatch.setattr(lhr, "REMOTE_PORT", remote)
     monkeypatch.setattr(FakeLocalhostRun, "session_open", asyncio.Event())
     silent_server_requests(monkeypatch)
+    own_address_in_connections(monkeypatch)
     key = asyncssh.generate_private_key("ssh-ed25519")
     server = await asyncssh.create_server(
         FakeLocalhostRun, "127.0.0.1", 0, server_host_keys=[key], process_factory=handle_session
