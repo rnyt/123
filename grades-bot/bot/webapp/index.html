@@ -30,7 +30,11 @@
 html { scroll-behavior: smooth; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
-body { padding: 12px 16px calc(96px + var(--safe-b)); min-height: 100vh; overscroll-behavior-y: contain; }
+body { padding: 12px 16px calc(112px + var(--safe-b)); min-height: 100vh; overscroll-behavior-y: contain; position: relative; }
+/* мягкое свечение цвета приложения за шапкой */
+html, body { overflow-x: hidden; }
+body::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: -120px; height: 460px; pointer-events: none;
+  background: radial-gradient(50% 50% at 30% 40%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%), radial-gradient(40% 45% at 80% 30%, color-mix(in srgb, #9b5cff 20%, transparent), transparent 70%); filter: blur(10px); }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 .muted { color: var(--hint); }
 .small { font-size: 13px; }
@@ -40,6 +44,12 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 55%, #9b5cff) 0%, var(--accent) 45%, color-mix(in srgb, var(--accent) 70%, #0a1a3a) 100%);
   box-shadow: 0 12px 30px -12px color-mix(in srgb, var(--accent) 70%, transparent); }
 .hero::after { content: ""; position: absolute; inset: auto -40px -60px auto; width: 180px; height: 180px; border-radius: 50%; background: rgba(255,255,255,.08); }
+.hero .blob { position: absolute; width: 220px; height: 220px; border-radius: 50%; filter: blur(36px); opacity: .55; pointer-events: none; }
+.hero .b1 { background: #ff7ad9; top: -90px; right: -60px; animation: drift 14s ease-in-out infinite alternate; }
+.hero .b2 { background: #5ee7ff; bottom: -120px; left: -70px; animation: drift 18s ease-in-out infinite alternate-reverse; }
+@keyframes drift { to { transform: translate(-40px, 30px) scale(1.15); } }
+.hero > *:not(.blob) { position: relative; z-index: 1; }
+.hero .hello { font-size: 13px; opacity: .85; font-weight: 600; letter-spacing: .2px; }
 .hero h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.2px; }
 .hero .phase { opacity: .85; font-size: 13px; margin-top: 2px; }
 .hero-row { display: flex; align-items: center; gap: 18px; margin-top: 16px; position: relative; z-index: 1; }
@@ -49,11 +59,21 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .ring b { font-size: 30px; font-weight: 800; letter-spacing: -1px; line-height: 1; }
 .ring span { display: block; font-size: 10px; opacity: .8; margin-top: 3px; text-transform: uppercase; letter-spacing: .5px; }
 .stats { display: grid; gap: 8px; flex: 1; }
-.stat { background: rgba(255,255,255,.14); border-radius: 14px; padding: 8px 12px; backdrop-filter: blur(6px); }
+.stat { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.18); border-radius: 16px; padding: 8px 12px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); display: flex; align-items: center; gap: 10px; }
+.stat .si { width: 30px; height: 30px; border-radius: 10px; background: rgba(255,255,255,.2); display: grid; place-items: center; font-size: 15px; flex: none; }
 .stat b { font-size: 17px; }
 .stat div { font-size: 12px; opacity: .85; }
 
 /* вкладки */
+.nav { position: fixed; z-index: 8; left: 12px; right: 12px; bottom: calc(10px + var(--safe-b)); display: flex; padding: 6px; border-radius: 24px;
+  background: color-mix(in srgb, var(--card) 72%, transparent); backdrop-filter: saturate(1.8) blur(22px); -webkit-backdrop-filter: saturate(1.8) blur(22px);
+  box-shadow: 0 10px 30px -10px rgba(0,0,0,.35), inset 0 0 0 1px color-mix(in srgb, var(--hint) 16%, transparent); }
+.nav button { position: relative; z-index: 1; flex: 1; display: grid; justify-items: center; gap: 2px; padding: 7px 0 6px; border-radius: 18px; color: var(--hint); font-size: 11px; font-weight: 600; transition: color .25s; }
+.nav button svg { width: 23px; height: 23px; transition: transform .35s cubic-bezier(.3,1.5,.5,1); }
+.nav button.on { color: var(--accent); }
+.nav button.on svg { transform: translateY(-1px) scale(1.08); }
+.nav .ind { position: absolute; top: 6px; bottom: 6px; left: 6px; width: calc((100% - 12px) / 4); border-radius: 18px; background: var(--soft);
+  transform: translateX(calc(var(--i, 0) * 100%)); transition: transform .42s cubic-bezier(.3,1.25,.5,1); }
 .tabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; margin: 14px -16px 12px; padding: 8px 16px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(1.6) blur(18px); -webkit-backdrop-filter: saturate(1.6) blur(18px); }
 .tabs button { position: relative; z-index: 1; flex: 1; padding: 9px 0; border-radius: 12px; font-weight: 600; font-size: 14px; color: var(--hint); transition: color .25s; }
 .tabs button.on { color: var(--text); }
@@ -65,7 +85,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @keyframes inL { from { opacity: 0; transform: translateX(-28px); } }
 
 /* карточки */
-.section { margin: 18px 4px 8px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--head); }
+.section { margin: 20px 4px 9px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--head); display: flex; align-items: center; gap: 7px; }
+.section.split::before { display: none; }
+.section::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #9b5cff); flex: none; }
 .card { background: var(--card); border-radius: var(--r); padding: 14px; margin-bottom: 10px; box-shadow: var(--lift); }
 /* карточки «выезжают» только при открытии приложения — не после каждого нажатия */
 #app.anim .card, #app.anim .list { animation: rise .45s cubic-bezier(.2,.8,.2,1) both; }
@@ -77,11 +99,14 @@ button.card:active, .btn:active:not(:disabled), .pill:active, .day:active, .slot
 .item:active { background: color-mix(in srgb, var(--hint) 14%, transparent); }
 .mark, .ring b, .chip, .kv b, .stat b, .day b, .pair .num { font-variant-numeric: tabular-nums; }
 .subj { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; }
-.ico { width: 44px; height: 44px; border-radius: 14px; flex: none; display: grid; place-items: center; font-size: 22px; background: var(--soft); }
+.ico { width: 46px; height: 46px; border-radius: 15px; flex: none; display: grid; place-items: center; font-size: 23px; background: var(--soft);
+  background: linear-gradient(140deg, hsl(var(--h, 215) 92% 64% / .34), hsl(calc(var(--h, 215) + 40) 92% 60% / .16)); box-shadow: inset 0 0 0 1px hsl(var(--h, 215) 90% 65% / .22); }
+.subj { position: relative; overflow: hidden; }
+button.card.subj::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: hsl(var(--h, 215) 85% 60%); opacity: .9; }
 .subj .mid { flex: 1; min-width: 0; }
 .subj .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chips { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
-.chip { min-width: 24px; height: 24px; padding: 0 6px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #fff; }
+.chip { min-width: 24px; height: 24px; padding: 0 6px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #fff; background-image: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0)); box-shadow: 0 2px 6px -2px rgba(0,0,0,.25); }
 .chip.okr { outline: 2px solid currentColor; outline-offset: -2px; background: transparent !important; }
 .mark { font-size: 20px; font-weight: 800; min-width: 44px; height: 40px; padding: 0 8px; border-radius: 13px; display: grid; place-items: center; flex: none; }
 .bar { height: 6px; border-radius: 6px; background: var(--sep); overflow: hidden; margin-top: 8px; }
@@ -101,7 +126,13 @@ button.card:active, .btn:active:not(:disabled), .pill:active, .day:active, .slot
 .day .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; margin: 4px auto 0; opacity: .5; }
 .day .dot.none { visibility: hidden; }
 .parity { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 20px; background: var(--soft); color: var(--accent); font-weight: 600; font-size: 13px; }
-.pair { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--sep); align-items: center; }
+.pair { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--sep); align-items: center; position: relative; }
+.timeline .pair { border-bottom: 0; }
+.timeline .pair:not(:last-child) .num::after { content: ""; position: absolute; left: 50%; top: 34px; height: 24px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--sep); }
+.timeline .pair.past:not(:last-child) .num::after { background: color-mix(in srgb, var(--accent) 50%, transparent); }
+.pair .num { position: relative; }
+.dayprog { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; font-size: 12px; color: var(--hint); font-weight: 600; }
+.dayprog .bar { flex: 1; margin: 0; height: 5px; }
 .pair:last-child { border-bottom: 0; }
 .pair .num { width: 30px; height: 30px; border-radius: 10px; background: var(--soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; flex: none; }
 .pair.past { opacity: .45; }
@@ -125,19 +156,27 @@ button.card:active, .btn:active:not(:disabled), .pill:active, .day:active, .slot
 .veil { backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
 .grip { width: 38px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--hint) 45%, transparent); margin: 0 auto 12px; }
 .pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 14px 0; }
-.pad button { height: 52px; border-radius: 14px; font-size: 20px; font-weight: 700; background: var(--soft); transition: transform .1s; }
+.pad button { height: 54px; border-radius: 16px; font-size: 21px; font-weight: 800; background: color-mix(in srgb, currentColor 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent); transition: transform .12s; }
 .pad button:active { transform: scale(.92); }
 .picked { min-height: 40px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .picked .chip { height: 34px; min-width: 34px; font-size: 16px; border-radius: 10px; }
 .row { display: flex; gap: 8px; }
-.btn { flex: 1; height: 50px; border-radius: 14px; font-weight: 700; background: var(--accent); color: var(--accent-text); }
+.btn { flex: 1; height: 50px; border-radius: 15px; font-weight: 700; background: var(--accent); color: var(--accent-text); background-image: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,0)); box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--accent) 80%, transparent); }
+.btn.ghost, .btn:disabled { background-image: none; box-shadow: none; }
 .btn.ghost { background: var(--soft); color: var(--accent); flex: .5; }
 .btn:disabled { background: color-mix(in srgb, var(--hint) 16%, transparent); color: var(--hint); }
-.detail h2 { margin: 4px 0 2px; font-size: 20px; }
+.detail h2 { margin: 4px 0 2px; font-size: 21px; letter-spacing: -.3px; }
+.dhead { margin: -10px -16px 0; padding: 14px 16px 16px; border-radius: 26px 26px 0 0; background: linear-gradient(180deg, hsl(var(--h, 215) 90% 62% / .20), transparent); }
+.dhead .ico { width: 56px; height: 56px; font-size: 28px; border-radius: 18px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.tile { border-radius: 16px; padding: 10px 12px; background: var(--bg); text-align: left; min-width: 0; }
+.tile b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile b.sm { font-size: 13px; line-height: 1.15; white-space: normal; min-height: 27px; display: flex; align-items: center; }
+.tile span { font-size: 11px; color: var(--hint); font-weight: 600; text-transform: uppercase; letter-spacing: .3px; }
 .kv { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--sep); }
 .kv:last-child { border-bottom: 0; }
 
-.toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + var(--safe-b)); z-index: 30; background: rgba(29,33,41,.92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); color: #fff; border-radius: 16px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; transform: translateY(150%) scale(.96); opacity: 0; visibility: hidden; transition: transform .4s cubic-bezier(.3,1.3,.5,1), opacity .25s, visibility 0s .4s; box-shadow: 0 10px 30px -10px rgba(0,0,0,.5); white-space: pre-line; font-size: 14px; }
+.toast { position: fixed; left: 16px; right: 16px; bottom: calc(86px + var(--safe-b)); z-index: 30; background: rgba(29,33,41,.92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); color: #fff; border-radius: 16px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; transform: translateY(150%) scale(.96); opacity: 0; visibility: hidden; transition: transform .4s cubic-bezier(.3,1.3,.5,1), opacity .25s, visibility 0s .4s; box-shadow: 0 10px 30px -10px rgba(0,0,0,.5); white-space: pre-line; font-size: 14px; }
 .toast.show { transform: none; opacity: 1; visibility: visible; transition: transform .4s cubic-bezier(.3,1.3,.5,1), opacity .25s; }
 .toast button { color: #7fb5ff; font-weight: 700; margin-left: auto; }
 .skel { height: 74px; border-radius: var(--r); margin-bottom: 10px; background: linear-gradient(90deg, var(--card) 30%, color-mix(in srgb, var(--card) 80%, var(--hint)) 50%, var(--card) 70%); background-size: 300% 100%; animation: sh 1.2s infinite linear; }
@@ -195,6 +234,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .sheet .card { background: var(--bg); }
 .chip[data-g] { cursor: pointer; }
 .tabs.four button { font-size: 13px; }
+.open .toast { bottom: calc(16px + var(--safe-b)); }
 </style>
 </head>
 <body>
@@ -221,6 +261,8 @@ function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return n
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function haptic(kind) { try { kind === "ok" ? tg.HapticFeedback.notificationOccurred("success") : kind === "err" ? tg.HapticFeedback.notificationOccurred("error") : tg.HapticFeedback.impactOccurred(kind || "light"); } catch (e) {} }
 function subj(id) { return S.data.subjects.find((x) => x.id === id); }
+/* У каждого предмета свой цвет: золотой угол раскладывает оттенки по кругу без повторов рядом. */
+function hue(id) { return Math.round((id * 137.508 + 200) % 360); }
 
 function color(v) {
   const d = S.data; if (!d || v == null) return "var(--hint)";
@@ -305,27 +347,38 @@ function hero(d) {
   const real = lessons ? lessons.slots.filter((s) => s.status !== "cancelled") : [];
   const left = real.filter((s) => !s.past).length;
   const leftText = left ? "пар сегодня осталось" : real.length ? "пары на сегодня всё 🎉" : "пар сегодня нет";
-  return `<div class="hero">
-    <h1>${d.user.name ? "Привет, " + esc(d.user.name) + " 👋" : esc(d.semester)}</h1>
+  const h = new Date().getHours();
+  const hello = h < 5 ? "Доброй ночи" : h < 12 ? "Доброе утро" : h < 18 ? "Добрый день" : "Добрый вечер";
+  return `<div class="hero"><i class="blob b1"></i><i class="blob b2"></i>
+    <div class="hello">${hello}${d.user.name ? "," : ""}</div>
+    <h1>${d.user.name ? esc(d.user.name) + " 👋" : esc(d.semester)}</h1>
     <div class="phase">${esc(d.user.name ? d.semester : "")}${d.phase ? (d.user.name ? " · " : "") + esc(d.phase) : ""}</div>
     <div class="hero-row">
       <div class="ring">
         <svg width="104" height="104" viewBox="0 0 104 104">
-          <circle cx="52" cy="52" r="${R}" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="9"/>
-          <circle class="prog" cx="52" cy="52" r="${R}" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"
+          <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#bff4ff"/></linearGradient></defs>
+          <circle cx="52" cy="52" r="${R}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="9"/>
+          <circle class="prog" cx="52" cy="52" r="${R}" fill="none" stroke="url(#rg)" stroke-width="9" stroke-linecap="round"
             stroke-dasharray="${L}" stroke-dashoffset="${RING.offset ?? L}" data-to="${L * (1 - share)}" style="transition:stroke-dashoffset 1.1s cubic-bezier(.2,.8,.2,1)"/>
         </svg>
         <div class="val"><div><b id="avgNum">${d.avg == null ? "—" : fmt(RING.avg ?? (RING.offset == null ? 0 : d.avg))}</b><span>средний</span></div></div>
       </div>
       <div class="stats">
-        <div class="stat"><b>${d.subjects.length}</b><div>предметов · ${d.grades} оценок</div></div>
-        <div class="stat"><b>${left || (real.length ? "✓" : "—")}</b><div>${leftText}</div></div>
+        <div class="stat"><span class="si">📚</span><div><b>${d.subjects.length}</b><div>предметов · ${d.grades} оценок</div></div></div>
+        <div class="stat"><span class="si">${left ? "⏰" : real.length ? "🎉" : "🌿"}</span><div><b>${left || (real.length ? "✓" : "—")}</b><div>${leftText}</div></div></div>
       </div>
     </div>
   </div>`;
 }
 
 const TABS = [["home", "Главная"], ["subjects", "Предметы"], ["schedule", "Расписание"], ["more", "Ещё"]];
+const ICON = {
+  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  subjects: '<path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4"/><path d="M9 7h6M9 11h4"/>',
+  schedule: '<rect x="3" y="4.5" width="18" height="17" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M8 14h3M13 14h3M8 17.5h3"/>',
+  more: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+};
+const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 const RING = { offset: null, avg: null };  // что сейчас показано в кольце — чтобы плавно перейти к новому
 
 function render() {
@@ -336,8 +389,8 @@ function render() {
   const prev = S.prevTab ?? idx;
   const body = { subjects: subjectsTab, schedule: scheduleTab, more: moreTab }[S.tab] || homeTab;
   $("app").innerHTML = hero(d) +
-    `<div class="tabs four" id="tabs" style="--i:${prev}"><i class="ind"></i>${TABS.map(([k, t]) => `<button class="${S.tab === k ? "on" : ""}" onclick="setTab('${k}')">${t}</button>`).join("")}</div>` +
-    `<div class="view ${S.enter || ""}">${body(d)}</div>`;
+    `<div class="view ${S.enter || ""}">${body(d)}</div>` +
+    `<nav class="nav" id="tabs" style="--i:${prev}"><i class="ind"></i>${TABS.map(([k, t]) => `<button class="${S.tab === k ? "on" : ""}" onclick="setTab('${k}')">${svg(k)}<span>${t}</span></button>`).join("")}</nav>`;
   S.enter = "";
   S.prevTab = idx;
   if (prev !== idx) requestAnimationFrame(() => requestAnimationFrame(() => { const t = $("tabs"); if (t) t.style.setProperty("--i", idx); }));
@@ -354,9 +407,10 @@ function setTab(t) {
   if (from === to) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
   S.enter = to > from ? "from-right" : "from-left";
   S.tab = t; lsSet("tab", t); haptic("light");
-  const top = $("tabs") ? Math.max(0, $("tabs").offsetTop - 0) : 0;
+  const hero = document.querySelector(".hero");
+  const top = hero ? hero.offsetTop + hero.offsetHeight - 8 : 0;
   render();
-  if (window.scrollY > top) window.scrollTo({ top, behavior: "auto" });  // вкладки остаются на месте, контент — сверху
+  if (window.scrollY > top) window.scrollTo({ top, behavior: "auto" });  // шапка уезжает, новая вкладка — с начала
 }
 function pickDay(date) { S.day = date; S.smoothDay = true; haptic(); render(); }
 
@@ -391,7 +445,7 @@ function subjectCard(s, i) {
     extra = `<div class="small muted" style="margin-top:4px">${esc(s.plan.dates)} · ${esc(s.plan.phase)}</div>`;
   }
   const mark = s.value && isNaN(+s.value) ? `<span class="small" style="color:${s.value === "зачтено" ? "var(--good)" : "var(--bad)"}">${esc(s.value)}</span>` : (s.mark ?? "—");
-  return `<button class="card subj" style="animation-delay:${(i || 0) * 30}ms" onclick="openSubject(${s.id})">
+  return `<button class="card subj" style="--h:${hue(s.id)};animation-delay:${(i || 0) * 30}ms" onclick="openSubject(${s.id})">
     <div class="ico">${esc(s.icon)}</div>
     <div class="mid">
       <div class="name">${esc(s.short || s.name)} ${s.status ? `<span class="small">${esc(s.status)}</span>` : ""}</div>
@@ -413,7 +467,9 @@ function pairsOf(day) {
   if (day.practice) return `<div class="card empty"><div>🏭</div>Практика: ${esc(day.practice)}<br>пар нет</div>`;
   if (!day.slots.length) return `<div class="card empty"><div>🌿</div>Пар нет — отдыхай</div>`;
   const firstLive = day.today ? day.slots.find((s) => !s.past && s.status !== "cancelled") : null;
-  return `<div class="card">` + day.slots.map((s) => `
+  const real = day.slots.filter((s) => s.status !== "cancelled"), done = real.filter((s) => s.past).length;
+  const prog = day.today && real.length ? `<div class="dayprog"><span>${done ? `Прошло ${done} из ${real.length}` : `Пар сегодня: ${real.length}`}</span><div class="bar"><i style="width:${Math.round((done / real.length) * 100)}%"></i></div></div>` : "";
+  return `<div class="card timeline">${prog}` + day.slots.map((s) => `
     <div class="pair ${s.past ? "past" : ""} ${s.status} ${s === firstLive ? "now" : ""}">
       <div class="num">${s.pair}</div>
       <div style="flex:1;min-width:0">
@@ -432,7 +488,7 @@ function homeTab(d) {
     ${d.plan.has ? pairsOf(today) : `<button class="card empty" style="width:100%" onclick="setTab('schedule')"><div>🗓</div>Расписание пока не заполнено — нажми, чтобы добавить</button>`}
     ${d.sem.complete ? `<button class="card subj" onclick="archiveAsk()"><div class="ico">🗂</div><div class="mid"><div class="name">Сессия закрыта</div><div class="small muted">Отправить семестр в архив и начать новый</div></div></button>` : ""}
     ${problems.length ? `<div class="section">Требует внимания</div>` + problems.map((s) => `
-      <button class="card subj" onclick="openSubject(${s.id})"><div class="ico">${esc(s.icon)}</div>
+      <button class="card subj" style="--h:${hue(s.id)}" onclick="openSubject(${s.id})"><div class="ico">${esc(s.icon)}</div>
       <div class="mid"><div class="name">${esc(s.short || s.name)}</div><div class="warn">${s.problems.map(esc).join("<br>")}</div></div></button>`).join("") : ""}
     ${top.length ? `<div class="section">Лучшие предметы</div>` + top.map(subjectCard).join("") : ""}`;
 }
@@ -485,14 +541,17 @@ function subjectSheet() {
   const s = subj(S.subj);
   if (!s) return `<div class="empty">Предмет удалён</div>`;
   const rows = [
-    ["Средний", fmt(s.avg)], ["Отметка", s.value ?? "—"], ["Контроль", s.control],
+    ["Контроль", s.control],
     s.plan && s.plan.hours ? ["Часы", `${s.plan.done} из ${s.plan.hours}`] : null,
     s.plan && s.plan.lab ? ["ЛР и ПР", `~${s.plan.lab[0]}${s.plan.lab[1] ? " из " + s.plan.lab[1] : ""} ч`] : null,
-    s.final ? ["Итог", s.final] : null,
   ].filter(Boolean);
-  let html = `<div class="detail">
-    <div class="subj"><div class="ico">${esc(s.icon)}</div><div class="mid"><h2>${esc(s.name)}</h2>
+  const num = (v) => v != null && v !== "" && !isNaN(+String(v).replace(",", "."));
+  const tile = (label, v, c) => `<div class="tile"><b class="${num(v) || v === "—" ? "" : "sm"}" style="${c ? "color:" + c : ""}">${esc(v)}</b><span>${label}</span></div>`;
+  const finalColor = s.final && num(s.final) ? color(+s.final) : s.final === "зачтено" ? "var(--good)" : s.final ? "var(--bad)" : "";
+  let html = `<div class="detail" style="--h:${hue(s.id)}">
+    <div class="dhead"><div class="subj"><div class="ico">${esc(s.icon)}</div><div class="mid"><h2>${esc(s.name)}</h2>
     <div class="chips">${s.grades.map((g) => chip(g, `onclick="gradeMenu(${g.id},${g.v},${g.okr || 0})"`)).join("") || '<span class="small muted">оценок пока нет</span>'}</div></div></div>
+    <div class="tiles">${tile("Средний", fmt(s.avg), s.avg != null ? color(s.avg) : "")}${tile("Отметка", s.value ?? "—", num(s.value) ? color(+s.value) : "")}${tile("Итог", s.final || "—", finalColor)}</div></div>
     <div class="card" style="margin-top:12px">${rows.map(([k, v]) => `<div class="kv"><span class="muted">${k}</span><b>${esc(v)}</b></div>`).join("")}</div>
     ${s.formula ? `<div class="help">${esc(s.formula)}</div>` : ""}
     ${s.goal ? `<div class="help">🎯 ${esc(s.goal)}</div>` : ""}
@@ -645,16 +704,15 @@ function scheduleTab(d) {
   if (!p.has) return `<div class="card empty"><div>🗓</div>Расписание пока пустое.<br>Напиши его один раз — дальше пары, замены и часы посчитаются сами.</div>
     <div class="row"><button class="btn" onclick="openSite()">🌐 С сайта колледжа</button><button class="btn ghost" onclick="openWeekEdit()">✏️ Вручную</button></div>` + scheduleSettings(d);
   const cur = d.week.find((x) => x.date === S.day) || d.week[0];
-  const names = { 1: "числитель (верх)", 2: "знаменатель (низ)" };
   const strip = d.week.map((x) => {
     const [wd, dm] = x.label.split(" ");
     return `<button class="day ${x.date === cur.date ? "on" : ""}" onclick="pickDay('${x.date}')"><span>${esc(wd)}</span><b>${dm.slice(0, 2)}</b><div class="dot ${x.slots.length ? "" : "none"}"></div></button>`;
   }).join("");
   const wd = (new Date(cur.date + "T12:00:00").getDay() + 6) % 7;
   const update = d.site.update ? `<button class="card empty" style="width:100%;margin-bottom:10px" onclick="openSite(false,'preview')"><div>🗓</div>На сайте колледжа новое расписание для ${esc(d.site.group)} — нажми, чтобы посмотреть и поставить</button>` : "";
-  return update + `<div class="section" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+  return update + `<div class="section split" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
       <span>${esc(cur.label)}${cur.today ? " · сегодня" : ""}</span>
-      ${p.parity_used ? `<span class="parity">${cur.parity === 1 ? "⬆️" : "⬇️"} ${names[cur.parity]}</span>` : ""}
+      ${p.parity_used ? `<span class="parity">${cur.parity === 1 ? "⬆️ числитель" : "⬇️ знаменатель"}</span>` : ""}
     </div>
     <div class="strip" id="strip">${strip}</div>
     <div style="height:10px"></div>${pairsOf(cur)}
