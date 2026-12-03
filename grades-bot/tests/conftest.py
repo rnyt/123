@@ -78,8 +78,10 @@ async def onboard(
     projects: tuple[str, ...] = (),
     session: str | None = None,
     holidays: str | None = None,
+    hours: str | None = None,
+    schedule: str | None = None,
 ) -> None:
-    """Пройти знакомство: курс → предметы → ОКР/экзамены/курсовые → даты.
+    """Пройти знакомство: курс → предметы → ОКР/экзамены/курсовые → часы → расписание → даты.
 
     exams: {"Физика": 1} — сколько раз нажать (1 — экзамен, 2 — диф. зачёт, 3 — зачёт).
     """
@@ -99,6 +101,12 @@ async def onboard(
         for name in projects:
             await client.press(name)
     await client.press("Дальше")
+    if hours:
+        await client.send(hours)
+    await client.press("Дальше" if hours else "Пропустить")  # часы
+    if schedule:
+        await client.send(schedule)
+    await client.press("Дальше" if schedule else "Пропустить")  # расписание
     if session:
         await client.send(session)
     else:

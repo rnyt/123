@@ -151,3 +151,11 @@ class Adm(CallbackData, prefix="ad"):
     a: str
     id: int = 0
     p: int = 0
+
+
+class Plan(CallbackData, prefix="pl"):
+    """Расписание: day, week, edit, wd, wdclr, clear, clear_yes, chg, chgclr, chgnone, bells, bellsdef,
+    hours, start, startdef, flip. v — сдвиг дня от сегодня или день недели."""
+
+    a: str
+    v: int = 0

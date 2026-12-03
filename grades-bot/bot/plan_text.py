@@ -1,0 +1,135 @@
+"""Расписание в тексте: строка «сегодня» в меню и строки о парах и часах в карточке предмета.
+
+Без кнопок и без импорта screens — чтобы главное меню и карточка предмета могли это использовать.
+"""
+
+from __future__ import annotations
+
+import html
+from collections.abc import Sequence
+from datetime import date, datetime, timedelta
+
+from . import clock
+from .dates import fmt_day
+from .logic import display_name, local_dt, plural, truncate
+from .models import Subject, User
+from .schedule import EVEN, ODD, WEEKDAYS, Progress, Timetable, fmt_when, progress
+
+
+def esc(value: object) -> str:
+    return html.escape(str(value), quote=False)
+
+
+PAIR_FORMS = ("пара", "пары", "пар")
+HOUR_FORMS = ("час", "часа", "часов")
+
+
+def label(s: Subject, limit: int = 22) -> str:
+    return truncate(s.short or display_name(s.name), limit)
+
+
+def typed(s: Subject) -> str:
+    """Как предмет удобно набирать в примерах: сокращение или первое слово («Высшая»)."""
+    return s.short or truncate(display_name(s.name).split()[0], 20)
+
+
+def now_local(user: User) -> datetime:
+    return local_dt(clock.now(), user.tz)
+
+
+def day_title(day: date, today: date) -> str:
+    base = f"{WEEKDAYS[day.weekday()]}, {day:%d.%m}"
+    if day == today:
+        return base + " — сегодня"
+    if day == today + timedelta(days=1):
+        return base + " — завтра"
+    if day == today - timedelta(days=1):
+        return base + " — вчера"
+    return base
+
+
+def week_example(subjects: Sequence[Subject]) -> str:
+    names = [typed(s) for s in subjects[:4]] or ["Матан", "Физика", "ТОЭ"]
+    a = names[0]
+    b = names[1 % len(names)]
+    c = names[2 % len(names)]
+    return f"Пн: {a}, {b}, -, {c}\nВт: {b}/{c}, {a}"
+
+
+def _names(subjects: Sequence[Subject]) -> dict[int, str]:
+    return {s.id: display_name(s.name) for s in subjects}
+
+
+def _short_names(subjects: Sequence[Subject]) -> dict[int, str]:
+    return {s.id: label(s, 22) for s in subjects}
+
+
+# ---------------------------------------------------------------- главное меню: строка «сегодня»
+
+
+def today_line(table: Timetable | None, subjects: Sequence[Subject], user: User) -> str | None:
+    """«🏫 Сегодня: Матан, Физика» — или ближайший день с парами, если на сегодня всё."""
+    if table is None or not table.lessons:
+        return None
+    now = now_local(user)
+    names = _short_names(subjects)
+    for shift in range(0, 8):
+        day = now.date() + timedelta(days=shift)
+        if not table.is_study_day(day) and day not in table.changes:
+            continue
+        slots = [s for s in table.day(day) if not (shift == 0 and table.is_past(day, s.pair, now))]
+        if not slots:
+            continue
+        when = "Сегодня" if shift == 0 else "Завтра" if shift == 1 else f"{WEEKDAYS[day.weekday()]} {day:%d.%m}"
+        items = [f"{s.pair}. {esc(names.get(s.subject_id or 0, '?'))}" for s in slots]
+        return f"🏫 {when}: " + " · ".join(items)
+    return None
+
+
+# ---------------------------------------------------------------- карточка предмета
+
+
+def subject_plan_lines(table: Timetable | None, subject: Subject, user: User) -> list[str]:
+    if table is None:
+        return []
+    has_lessons = any(x.subject_id == subject.id for x in table.lessons)
+    if not has_lessons and not any(c.subject_id == subject.id for cs in table.changes.values() for c in cs):
+        if subject.hours:
+            return [f"⏱ По плану {plural(subject.hours, HOUR_FORMS)} · добавь предмет в 🗓 Расписание — посчитаю пары"]
+        return []
+    now = now_local(user)
+    p = progress(table, subject, now)
+    return progress_lines(p, now.date(), weekly_line(table, subject))
+
+
+def weekly_line(table: Timetable, subject: Subject) -> str | None:
+    items = []
+    for x in sorted((x for x in table.lessons if x.subject_id == subject.id), key=lambda x: (x.weekday, x.pair)):
+        suffix = {ODD: " (числ.)", EVEN: " (знам.)"}.get(x.parity, "")
+        items.append(f"{WEEKDAYS[x.weekday].lower()} {x.pair}-я{suffix}")
+    return "🗓 Пары: " + ", ".join(items) if items else None
+
+
+def progress_lines(p: Progress, today: date, weekly: str | None) -> list[str]:
+    lines = [weekly] if weekly else []
+    if p.hours:
+        if p.finished:
+            lines.append(f"⏱ Все {plural(p.hours, HOUR_FORMS)} уже прошли (примерно)")
+        else:
+            lines.append(f"⏱ Прошло ~{p.hours_done} из {p.hours} ч · осталось ~{plural(p.left_pairs or 0, PAIR_FORMS)}")
+    else:
+        lines.append(f"⏱ Прошло ~{plural(p.held, PAIR_FORMS)} ({p.hours_done} ч) · часы по плану можно указать в ⚙️")
+    when = [f"была {fmt_when(p.last, today)}"] if p.last else []
+    if p.next and not p.finished:
+        when.append(f"следующая {fmt_when(p.next, today)}")
+    if when:
+        joined = " · ".join(when)
+        lines.append("📍 " + joined[:1].upper() + joined[1:])
+    if p.hours and not p.finished:
+        if p.end is not None:
+            lines.append(f"🏁 Закончится примерно {fmt_day(p.end)} ({WEEKDAYS[p.end.weekday()].lower()})")
+        elif p.short_by:
+            lines.append(
+                f"⚠️ До сессии по расписанию не хватает ~{plural(p.short_by, HOUR_FORMS)} — проверь часы или пары"
+            )
+    return lines

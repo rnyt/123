@@ -67,6 +67,7 @@ class User(Row):
     blocked: bool
     final_mode: str
     calc_mode: str
+    bells: str | None = None  # своё время пар: «08:30-10:00,10:10-11:40»; None — стандартное
 
     BOOL = frozenset({"onboarded", "skip_sunday", "works_reminders", "clean_chat", "blocked"})
 
@@ -94,8 +95,11 @@ class Semester(Row):
     holidays_end: str | None
     archive_asked_at: int | None
     archive_ask: bool
+    study_start: str | None = None  # начало занятий; None — угадываем по семестру
+    week_flip: bool = False  # первая неделя — знаменатель
+    plan: bool = False  # семестр начат с расписанием: при добавлении предметов спрашиваем часы и пары
 
-    BOOL = frozenset({"archive_ask"})
+    BOOL = frozenset({"archive_ask", "week_flip", "plan"})
 
     @property
     def label(self) -> str:
@@ -121,6 +125,7 @@ class Subject(Row):
     project_grade: int | None
     general: bool
     prev_marks: str | None = None  # отметки за прошлые семестры: «7» или «7 8»
+    hours: int | None = None  # часов по учебному плану за семестр
 
     BOOL = frozenset({"credit", "project", "general"})
     NULLABLE_BOOL = frozenset({"credit"})
@@ -183,3 +188,24 @@ class Work(Row):
         if self.title:
             return self.title
         return f"{WORK_FULL.get(self.kind, 'Работа')} №{self.num}"
+
+
+@dataclass(slots=True)
+class Lesson(Row):
+    """Пара в расписании: день недели (0 — пн), номер пары и неделя (0 — каждая, 1 — числ., 2 — знам.)."""
+
+    id: int
+    subject_id: int
+    weekday: int
+    pair: int
+    parity: int
+
+
+@dataclass(slots=True)
+class Change(Row):
+    """Замена на конкретный день: pair 0 — метка «день изменён», subject_id None — пары нет."""
+
+    id: int
+    day: str
+    pair: int
+    subject_id: int | None

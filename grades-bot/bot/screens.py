@@ -28,6 +28,7 @@ from .callbacks import (
     OkrSet,
     Onb,
     Pick,
+    Plan,
     ProjSet,
     Rem,
     ScaleSet,
@@ -80,6 +81,7 @@ from .models import (
     User,
     Work,
 )
+from .plan_text import subject_plan_lines, today_line
 from .repo import Repo
 
 Row = list[InlineKeyboardButton]
@@ -442,6 +444,9 @@ async def main_screen(repo: Repo, user: User, notice: str | None = None, top_row
     when = phase_line(semester, today_for(user), previous)
     if when:
         lines.append(when)
+    pairs = today_line(await repo.timetable(user), [v.subject for v in views], user)
+    if pairs:
+        lines.append(pairs)
     if not views:
         lines += ["", "Предметов пока нет. Нажми «➕ Предметы» и отправь их списком 👇"]
     else:
@@ -474,11 +479,16 @@ async def main_screen(repo: Repo, user: User, notice: str | None = None, top_row
     rows += pack_rows([subject_button(v, Subj(a="v", id=v.id)) for v in views])
     rows.append([btn("➕ Предметы", Nav(to="add_subj")), btn("📊 Статистика", Nav(to="stats"))])
     rows.append([btn("🗂 Архив", Arch(a="list")), btn("⚙️ Настройки", Nav(to="settings"))])
-    rows.append([btn("❓ Помощь", Nav(to="help"))])
+    rows.append([btn("🗓 Расписание", Plan(a="day")), btn("❓ Помощь", Nav(to="help"))])
     return Screen(with_notice(notice, lines), markup(rows))
 
 
 # ---------------------------------------------------------------- знакомство
+
+
+def steps_total(semester: Semester | None) -> int:
+    """Новые семестры — с шагами «часы» и «расписание» (6 шагов), начатые до обновления — 4."""
+    return 6 if semester is not None and semester.plan else 4
 
 
 def onboarding_course(user: User, semester: Semester | None, notice: str | None = None) -> Screen:
@@ -489,9 +499,10 @@ def onboarding_course(user: User, semester: Semester | None, notice: str | None 
         "• средний балл и отметка за семестр — по правилам ССО;",
         "• ОКР, лабораторные и практические, курсовые проекты;",
         "• допуск к экзаменам и итог по экзаменам и зачётам;",
-        "• напоминания внести оценки и защитить работы.",
+        "• напоминания внести оценки и защитить работы;",
+        "• расписание пар, замены и сколько часов по предмету уже прошло.",
         "",
-        "<b>Шаг 1 из 4.</b> На каком ты курсе? Семестр я угадал по дате — поправь, если нужно.",
+        f"<b>Шаг 1 из {steps_total(semester)}.</b> На каком ты курсе? Семестр я угадал по дате — поправь, если нужно.",
     ]
     rows = [
         [btn(mark(term == 1, "1 семестр"), Onb(a="term", v=1)), btn(mark(term == 2, "2 семестр"), Onb(a="term", v=2))],
@@ -502,7 +513,8 @@ def onboarding_course(user: User, semester: Semester | None, notice: str | None 
 
 async def onboarding_subjects(repo: Repo, user: User, notice: str | None = None) -> Screen:
     subjects = await repo.list_subjects(user.id, user.semester_id)
-    step = "" if user.onboarded else "<b>Шаг 2 из 4.</b> "
+    total = steps_total(await repo.get_semester(user.id, user.semester_id))
+    step = "" if user.onboarded else f"<b>Шаг 2 из {total}.</b> "
     lines = [
         f"{step}Отправь список предметов этого семестра — через запятую или каждый с новой строки.",
         "",
@@ -531,7 +543,8 @@ async def onboarding_setup(
 ) -> Screen:
     """Вкладки ОКР / экзамены / курсовые. finish: «dates» — дальше даты сессии, «main» — в меню."""
     subjects = await repo.list_subjects(user.id, user.semester_id)
-    step = "" if user.onboarded else "<b>Шаг 3 из 4.</b> "
+    plan = steps_total(await repo.get_semester(user.id, user.semester_id)) == 6
+    step = "" if user.onboarded else f"<b>Шаг 3 из {6 if plan else 4}.</b> "
     hints = (
         "Где есть <b>обязательная контрольная работа (ОКР)</b>? Без оценки за ОКР — «не аттестован». "
         "Если в предмете ОКР нет (например, физкультура) — выключи. Несколько ОКР — в ⚙️ предмета.",
@@ -560,15 +573,17 @@ async def onboarding_setup(
         else:
             rows.append([btn("▫️ Сбросить: курсовых нет", Onb(a="bulk", v=4))])
     if finish == "main":
-        rows.append([btn("✅ Готово", Onb(a="done"))])
+        rows.append([btn("Дальше ➡️" if plan else "✅ Готово", Onb(a="hours" if plan else "done"))])
     else:
-        rows.append([btn("Дальше ➡️", Onb(a="dates"))])
+        rows.append([btn("Дальше ➡️", Onb(a="hours" if plan else "dates"))])
     rows.append([btn("⬅️ Назад", Onb(a="subjects"))])
     return Screen(with_notice(notice, lines), markup(rows))
 
 
-def onboarding_dates(which: str, notice: str | None = None, from_settings: bool = False, step: bool = True) -> Screen:
-    step_label = "<b>Шаг 4 из 4.</b> " if step and not from_settings else ""
+def onboarding_dates(
+    which: str, notice: str | None = None, from_settings: bool = False, step: bool = True, total: int = 4
+) -> Screen:
+    step_label = f"<b>Шаг {total} из {total}.</b> " if step and not from_settings else ""
     if which == "session":
         lines = [
             f"{step_label}Когда сессия? Отправь даты, например:",
@@ -713,7 +728,9 @@ def status_lines(user: User, v: SubjectView) -> list[str]:
     return ["❌ <b>Не аттестован:</b> " + "; ".join(esc(r) for r in v.reasons())]
 
 
-def render_subject(user: User, v: SubjectView, notice: str | None, top_rows: Sequence[Row]) -> Screen:
+def render_subject(
+    user: User, v: SubjectView, notice: str | None, top_rows: Sequence[Row], plan_lines: Sequence[str] = ()
+) -> Screen:
     lines = [subject_title(v)]
     if v.has_session:
         lines.append(f"<i>{CONTROL_ICON[v.control]} В сессию: {CONTROL_LABEL[v.control]}</i>")
@@ -746,6 +763,8 @@ def render_subject(user: User, v: SubjectView, notice: str | None, top_rows: Seq
     goal = _goal_line(v)
     if goal and (v.final is None):
         lines.append(goal)
+    if plan_lines:
+        lines += ["", *plan_lines]
     lines.append("")
     lines += status_lines(user, v)
     e = ex(user)
@@ -783,7 +802,10 @@ async def subject_screen(
     repo: Repo, user: User, sid: int, notice: str | None = None, top_rows: Sequence[Row] = ()
 ) -> Screen | None:
     v = await repo.view(user, sid)
-    return render_subject(user, v, notice, top_rows) if v else None
+    if v is None:
+        return None
+    plan = subject_plan_lines(await repo.timetable(user), v.subject, user)
+    return render_subject(user, v, notice, top_rows, plan)
 
 
 async def add_grades_screen(
@@ -1023,6 +1045,7 @@ async def subject_settings_screen(repo: Repo, user: User, sid: int, notice: str 
         f"📌 ОКР: <b>{s.okr_count if s.okr_count else 'нет'}</b>",
         f"📐 Курсовой проект: <b>{'есть' if s.project else 'нет'}</b>",
         f"🏷 Сокращение: <b>{esc(s.short) if s.short else 'нет'}</b>",
+        f"⏱ Часов по плану: <b>{s.hours if s.hours else 'не указано'}</b>",
         f"📚 Прошлые семестры: <b>{', '.join(map(str, v.previous)) if v.previous else 'нет — первый семестр'}</b>",
     ]
     if user.calc_mode == CALC_SSO:
@@ -1045,7 +1068,12 @@ async def subject_settings_screen(repo: Repo, user: User, sid: int, notice: str 
     )
     rows.append([btn(f"📐 Курсовой: {'есть ✅' if s.project else 'нет'}", Subj(a="prj", id=sid))])
     rows.append([btn("🏷 Сокращение", Subj(a="short", id=sid)), btn("✏️ Переименовать", Subj(a="ren", id=sid))])
-    rows.append([btn("📚 Отметки за прошлые семестры", Subj(a="prev", id=sid))])
+    rows.append(
+        [
+            btn("📚 Прошлые семестры", Subj(a="prev", id=sid)),
+            btn(f"⏱ Часы: {s.hours}" if s.hours else "⏱ Часы", Subj(a="hours", id=sid)),
+        ]
+    )
     if user.calc_mode == CALC_SSO:
         rows.append([btn(f"📚 Общеобразовательный: {'да ✅' if s.general else 'нет'}", Subj(a="gen", id=sid))])
     rows.append([btn("⬆️ Выше", Subj(a="up", id=sid)), btn("⬇️ Ниже", Subj(a="down", id=sid))])
@@ -1322,6 +1350,8 @@ def help_screen(user: User, is_owner: bool = False) -> Screen:
         "",
         f"<b>Напоминания</b>: {reminders}; на каникулах — тишина.",
         "<b>Отмена</b>: после добавления появляется кнопка «↩️ Отменить».",
+        "<b>🗓 Расписание</b>: пары по дням и числитель/знаменатель, замены, своё время пар и часы предметов —"
+        " я примерно посчитаю, сколько пар прошло и когда предмет закончится.",
         "",
         "<i>🔒 Данные хранятся в базе бота у его владельца.</i>",
     ]

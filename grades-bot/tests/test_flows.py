@@ -35,17 +35,17 @@ async def remind(env) -> int:
 async def test_onboarding_college_flow(env) -> None:
     c = env.client
     await c.send("/start")
-    assert "Шаг 1 из 4" in c.text and "✅ 1 семестр" in c.labels  # ноябрь — 1-й семестр
+    assert "Шаг 1 из 6" in c.text and "✅ 1 семестр" in c.labels  # ноябрь — 1-й семестр
     await c.press("2 семестр")
     assert "✅ 2 семестр" in c.labels
     await c.press("1 семестр")
     await c.press("2 курс")
-    assert "Шаг 2 из 4" in c.text
+    assert "Шаг 2 из 6" in c.text
     await c.send("Высшая математика, Физика\nТеоретические основы электротехники (ТОЭ); Физкультура, физика")
     assert "Добавлено (4)" in c.text and "(ТОЭ)" in c.text
     assert "Пропущено" in c.text
     await c.press("Дальше")
-    assert "Шаг 3 из 4" in c.text and "✅ 📌 ОКР" in c.labels
+    assert "Шаг 3 из 6" in c.text and "✅ 📌 ОКР" in c.labels
     await c.press("Физкультура")
     assert "▫️ Физкультура — без ОКР" in c.labels
     await c.press("🎓 Экзамены")
@@ -58,7 +58,11 @@ async def test_onboarding_college_flow(env) -> None:
     await c.press("ТОЭ")
     assert "📐 ТОЭ — курсовой" in c.labels
     await c.press("Дальше")
-    assert "Шаг 4 из 4" in c.text and "Когда сессия" in c.text
+    assert "Шаг 4 из 6" in c.text and "Часы по предметам" in c.text
+    await c.press("Пропустить")
+    assert "Шаг 5 из 6" in c.text and "Расписание" in c.text
+    await c.press("Пропустить")
+    assert "Шаг 6 из 6" in c.text and "Когда сессия" in c.text
     await c.send("22 декабря – 14 января")
     assert "✅ Сессия: 22.12–14.01" in c.text and "каникулы" in c.text
     await c.send("15.01-08.02")
@@ -380,6 +384,10 @@ async def test_archive_with_fresh_subjects_and_course_change(env) -> None:
     await c.send("Философия, Экономика")
     await c.press("Дальше")
     await c.press("Дальше")
+    assert "Часы по предметам" in c.text  # со следующего семестра — новые шаги и у старых пользователей
+    await c.press("Пропустить")
+    assert "Расписание" in c.text
+    await c.press("Пропустить")
     await c.press("Пропустить")
     await c.press("Пропустить")
     assert "Новый семестр готов" in c.text
@@ -535,11 +543,17 @@ async def test_add_subjects_later_opens_setup(env) -> None:
     await c.press("➕ Предметы")
     await c.send("Химия, Охрана труда (ОТ)")
     assert "Добавлено: Химия, Охрана труда (ОТ)" in c.text
-    assert "📌 ОТ — есть ОКР" in c.labels and "✅ Готово" in c.labels  # сразу можно настроить
+    assert "📌 ОТ — есть ОКР" in c.labels and "Дальше ➡️" in c.labels  # сразу можно настроить
     await c.press("ОТ")
     await c.press("🎓 Экзамены")
     await c.press("Химия")
-    await c.press("Готово")
+    await c.press("Дальше")
+    assert "Часы по предметам" in c.text and "Шаг" not in c.text
+    await c.send("Химия 36")
+    assert "Химия — <b>36 ч</b>" in c.text
+    await c.press("Дальше")
+    assert "Расписание" in c.text
+    await c.press("Пропустить")
     assert "Готово — предметы настроены" in c.text
     assert any(label.startswith("🦺 ОТ") for label in c.labels)  # на кнопке — сокращение
     found = await views(env, c)
@@ -649,7 +663,7 @@ async def test_wipe_restarts_onboarding(env) -> None:
     await c.send("/settings")
     await c.press("Удалить всё")
     await c.press("Да, удалить всё")
-    assert "Все данные удалены" in c.text and "Шаг 1 из 4" in c.text
+    assert "Все данные удалены" in c.text and "Шаг 1 из 6" in c.text
 
 
 async def test_stats_screen(env) -> None:
@@ -686,7 +700,7 @@ async def test_private_by_default_and_access_request(env) -> None:
     assert "Доступ открыт: Петя" in owner.text
     assert "открыл тебе доступ" in stranger.text
     await stranger.send("/start")
-    assert "Шаг 1 из 4" in stranger.text
+    assert "Шаг 1 из 6" in stranger.text
 
 
 async def test_admin_adds_by_username_and_views_silently(env) -> None:
@@ -722,7 +736,7 @@ async def test_open_access_toggle(env) -> None:
     assert "Бот открыт для всех" in owner.text
     guest = Client(env.dp, env.bot, env.tg, user_id=321, name="Гость", username=None)
     await guest.send("/start")
-    assert "Шаг 1 из 4" in guest.text
+    assert "Шаг 1 из 6" in guest.text
 
 
 async def test_apanel_is_hidden_for_others(env) -> None:
@@ -878,7 +892,7 @@ async def test_previous_semesters_entered_by_hand(env) -> None:
     await c.send("физ")
     await c.press("⚙️ Предмет")
     assert "📚 Прошлые семестры: <b>нет — первый семестр</b>" in c.text
-    await c.press("Отметки за прошлые семестры")
+    await c.press("Прошлые семестры")
     await c.send("abc")
     assert "Не понял: abc" in c.text
     await c.send("6 7")
@@ -886,7 +900,7 @@ async def test_previous_semesters_entered_by_hand(env) -> None:
     await c.press("⬅️ Назад")
     assert "Идёт несколько семестров" in c.text and "(6 + 7 + 9) / 3 = 7,33 → <b>7</b>" in c.text
     await c.press("⚙️ Предмет")
-    await c.press("Отметки за прошлые семестры")
+    await c.press("Прошлые семестры")
     await c.send("-")
     assert "📚 Прошлые семестры: <b>нет — первый семестр</b>" in c.text
 

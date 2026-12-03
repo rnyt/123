@@ -70,6 +70,15 @@ def parse_range(text: str, today: date) -> tuple[date, date] | None:
     return start, end
 
 
+def parse_date(text: str, today: date) -> date | None:
+    """«15.09», «15 сентября», «15.09.2026» — одна дата. Год, если не указан, — ближайший к сегодня."""
+    mentions = _mentions(text.lower().replace("ё", "е"))
+    if len(mentions) != 1:
+        return None
+    _, day, month, year = mentions[0]
+    return _make(day, month, year) if year else _closest(day, month, today)
+
+
 def to_date(value: str | None) -> date | None:
     if not value:
         return None

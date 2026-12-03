@@ -7,6 +7,8 @@ class OnbSt(StatesGroup):
     course = State()  # шаг 1: курс и семестр
     subjects = State()  # шаг 2: список предметов
     setup = State()  # шаг 3: ОКР / экзамены / курсовые
+    hours = State()  # часы предметов (data: finish)
+    sched = State()  # расписание на неделю (data: finish)
     session = State()  # шаг 4: даты сессии
     holidays = State()  # шаг 4: даты каникул
 
@@ -26,6 +28,16 @@ class Inp(StatesGroup):
     time = State()  # время напоминаний
     tz = State()  # часовой пояс
     dates = State()  # даты сессии/каникул из настроек (data: which)
+
+
+class Sch(StatesGroup):
+    week = State()  # расписание на неделю целиком
+    day = State()  # пары на один день недели (data: wd)
+    change = State()  # замены на дату (data: off)
+    bells = State()  # своё время пар
+    hours = State()  # часы предметов
+    start = State()  # начало занятий
+    subj_hours = State()  # часы одного предмета из его настроек (data: sid)
 
 
 class AdmSt(StatesGroup):

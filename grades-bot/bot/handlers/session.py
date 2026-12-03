@@ -7,9 +7,10 @@ from aiogram.types import CallbackQuery
 from aiogram.utils.callback_answer import CallbackAnswer
 
 from .. import clock, screens
-from ..callbacks import Arch
+from ..callbacks import Arch, Plan
 from ..context import Ctx
 from ..logic import SUBJECT_FORMS, plural
+from ..screens import btn
 from ..states import OnbSt
 from .common import carried_line, go_main
 
@@ -83,7 +84,13 @@ async def archive_copy(cq: CallbackQuery, callback_data: Arch, ctx: Ctx, callbac
     carried = carried_line(await ctx.repo.list_subjects(ctx.user.id, ctx.user.semester_id))
     if carried:
         notice += "\n" + carried
-    await go_main(cq, ctx, notice=notice + "\nЛишние предметы убери в ⚙️ предмета. Удачи! 🍀")
+    notice += "\nЛишние предметы убери в ⚙️ предмета. Удачи! 🍀"
+    semester = await ctx.repo.get_semester(ctx.user.id, ctx.user.semester_id)
+    top = []
+    if semester is not None and semester.plan:
+        notice += "\n🗓 Укажи часы предметов и расписание на новый семестр — это можно пропустить."
+        top = [[btn("⏱ Часы и 🗓 расписание", Plan(a="hours"))]]
+    await go_main(cq, ctx, notice=notice, top_rows=top)
 
 
 @router.callback_query(Arch.filter(F.a == "fresh"))

@@ -7,7 +7,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import CallbackQuery, Message
 from aiogram.utils.callback_answer import CallbackAnswer
 
-from .. import clock, screens
+from .. import clock, plan_screens, screens
 from ..callbacks import Onb
 from ..context import Ctx
 from ..dates import fmt_range, parse_range
@@ -16,6 +16,7 @@ from ..models import CONTROLS, NONE
 from ..screens import ex, today_for
 from ..states import OnbSt
 from .common import Event, go_main, resume_onboarding, subjects_notice
+from .plan import save_hours, save_week
 
 router = Router(name="start")
 
@@ -215,13 +216,51 @@ async def onb_setup_text(message: Message, ctx: Ctx) -> None:
     await _setup(message, ctx, int(data.get("tab") or 0), subjects_notice(added, skipped))
 
 
-# ---------------------------------------------------------------- шаг 4: даты сессии и каникул
+# ---------------------------------------------------------------- шаги 4–5: часы и расписание (можно пропустить)
+
+
+async def _finish_mode(ctx: Ctx) -> str:
+    return (await ctx.data()).get("finish") or "dates"
+
+
+@router.callback_query(Onb.filter(F.a == "hours"))
+async def onb_hours(cq: CallbackQuery, ctx: Ctx) -> None:
+    finish = await _finish_mode(ctx)
+    await ctx.mode(OnbSt.hours, finish=finish)
+    await ctx.show(cq, await plan_screens.hours_screen(ctx.repo, ctx.user, onboarding=True))
+
+
+@router.message(OnbSt.hours, F.text)
+async def onb_hours_text(message: Message, ctx: Ctx) -> None:
+    notice = await save_hours(ctx, message.text or "")
+    await ctx.show(message, await plan_screens.hours_screen(ctx.repo, ctx.user, notice, onboarding=True))
+
+
+@router.callback_query(Onb.filter(F.a == "sched"))
+async def onb_sched(cq: CallbackQuery, ctx: Ctx) -> None:
+    finish = await _finish_mode(ctx)
+    await ctx.mode(OnbSt.sched, finish=finish)
+    await ctx.show(cq, await plan_screens.onboarding_sched_screen(ctx.repo, ctx.user, finish=finish))
+
+
+@router.message(OnbSt.sched, F.text)
+async def onb_sched_text(message: Message, ctx: Ctx) -> None:
+    _, notice = await save_week(ctx, message.text or "")
+    finish = await _finish_mode(ctx)
+    await ctx.show(message, await plan_screens.onboarding_sched_screen(ctx.repo, ctx.user, notice, finish))
+
+
+# ---------------------------------------------------------------- последний шаг: даты сессии и каникул
+
+
+async def _total(ctx: Ctx) -> int:
+    return screens.steps_total(await ctx.repo.get_semester(ctx.user.id, ctx.user.semester_id))
 
 
 @router.callback_query(Onb.filter(F.a == "dates"))
 async def onb_dates(cq: CallbackQuery, ctx: Ctx) -> None:
     await ctx.mode(OnbSt.session)
-    await ctx.show(cq, screens.onboarding_dates("session", step=not ctx.user.onboarded))
+    await ctx.show(cq, screens.onboarding_dates("session", step=not ctx.user.onboarded, total=await _total(ctx)))
 
 
 async def _save_dates(message: Message, ctx: Ctx, which: str) -> tuple[bool, str | None]:
@@ -238,18 +277,22 @@ async def _save_dates(message: Message, ctx: Ctx, which: str) -> tuple[bool, str
 @router.message(OnbSt.session, F.text)
 async def onb_session_text(message: Message, ctx: Ctx) -> None:
     ok, notice = await _save_dates(message, ctx, "session")
+    step, total = not ctx.user.onboarded, await _total(ctx)
     if not ok:
-        await ctx.show(message, screens.onboarding_dates("session", notice, step=not ctx.user.onboarded))
+        await ctx.show(message, screens.onboarding_dates("session", notice, step=step, total=total))
         return
     await ctx.mode(OnbSt.holidays)
-    await ctx.show(message, screens.onboarding_dates("holidays", notice, step=not ctx.user.onboarded))
+    await ctx.show(message, screens.onboarding_dates("holidays", notice, step=step, total=total))
 
 
 @router.message(OnbSt.holidays, F.text)
 async def onb_holidays_text(message: Message, ctx: Ctx) -> None:
     ok, notice = await _save_dates(message, ctx, "holidays")
     if not ok:
-        await ctx.show(message, screens.onboarding_dates("holidays", notice, step=not ctx.user.onboarded))
+        await ctx.show(
+            message,
+            screens.onboarding_dates("holidays", notice, step=not ctx.user.onboarded, total=await _total(ctx)),
+        )
         return
     await _finish(message, ctx, notice)
 
@@ -258,7 +301,7 @@ async def onb_holidays_text(message: Message, ctx: Ctx) -> None:
 async def onb_skip(cq: CallbackQuery, ctx: Ctx) -> None:
     if await ctx.state.get_state() == OnbSt.session.state:
         await ctx.mode(OnbSt.holidays)
-        await ctx.show(cq, screens.onboarding_dates("holidays", step=not ctx.user.onboarded))
+        await ctx.show(cq, screens.onboarding_dates("holidays", step=not ctx.user.onboarded, total=await _total(ctx)))
         return
     await _finish(cq, ctx)
 
@@ -287,6 +330,7 @@ async def _finish(event: Event, ctx: Ctx, extra: str | None = None, done: str | 
             "• Нажми на предмет — там оценки, ОКР, работы, экзамен и курсовой.",
             f"• Или пиши прямо в чат: <code>физ {e.a} {e.b}</code> или слитно <code>физра {e.glued}</code>.",
             f"🔔 Напомню внести оценки ({reminders}) и защитить работы — настроить можно в ⚙️.",
+            "🗓 Пары, замены и часы предметов — кнопка «🗓 Расписание».",
             "🧹 Твои сообщения я убираю, чтобы в чате оставалось одно аккуратное меню.",
         ]
     else:

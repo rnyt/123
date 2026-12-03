@@ -7,12 +7,13 @@ import re
 from collections import defaultdict
 from collections.abc import AsyncIterator, Iterable, Sequence
 from contextlib import asynccontextmanager
+from datetime import date
 from typing import Any
 
 import aiosqlite
 
 from . import clock
-from .dates import next_term, term_for
+from .dates import next_term, term_for, to_date
 from .logic import (
     MAX_SUBJECTS,
     MAX_WORKS_PER_SUBJECT,
@@ -23,22 +24,28 @@ from .logic import (
     norm,
     parse_subject_entry,
 )
-from .models import WORK_KINDS, Grade, Semester, Subject, User, Work
+from .models import WORK_KINDS, Change, Grade, Lesson, Semester, Subject, User, Work
+from .schedule import Timetable, default_start, load_bells
 
 _USER_FIELDS = {
     "name", "username", "onboarded", "scale", "pass_mark", "semester_id", "remind_every", "remind_time",
     "skip_sunday", "works_reminders", "tz", "clean_chat", "panel_msg_id", "last_data_at",
-    "last_reminded_at", "snooze_until", "blocked", "final_mode", "calc_mode",
+    "last_reminded_at", "snooze_until", "blocked", "final_mode", "calc_mode", "bells",
 }  # fmt: skip
 _SEMESTER_FIELDS = {
     "title", "course", "term", "session_start", "session_end", "holidays_start", "holidays_end",
-    "archive_asked_at", "archive_ask",
+    "archive_asked_at", "archive_ask", "study_start", "week_flip", "plan",
 }  # fmt: skip
 _SUBJECT_FIELDS = {
     "name", "short", "okr_count", "control", "exam_grade", "credit", "project", "project_grade", "general",
-    "prev_marks",
+    "prev_marks", "hours",
 }  # fmt: skip
 HAS_LETTERS = re.compile(r"[^\W\d_]")
+
+
+def _range(start: str | None, end: str | None) -> tuple[date, date] | None:
+    a, b = to_date(start), to_date(end)
+    return (a, b) if a and b else None
 
 
 def semester_label(course: int | None, term: int | None) -> str:
@@ -163,7 +170,7 @@ class Repo:
                     "UPDATE semesters SET archived_at = ? WHERE id = ? AND user_id = ?", (ts, archive_id, uid)
                 )
             cur = await db.execute(
-                "INSERT INTO semesters (user_id, title, created_at, course, term) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO semesters (user_id, title, created_at, course, term, plan) VALUES (?, ?, ?, ?, ?, 1)",
                 (uid, title, ts, course, term),
             )
             sem_id = cur.lastrowid
@@ -240,6 +247,104 @@ class Repo:
             if v.subject.short:
                 result.setdefault(norm(v.subject.short), carry)
         return result
+
+    # ------------------------------------------------------------ расписание
+
+    async def list_lessons(self, uid: int, sem_id: int | None) -> list[Lesson]:
+        rows = await self._all(
+            "SELECT * FROM lessons WHERE user_id = ? AND semester_id = ? ORDER BY weekday, pair, parity",
+            (uid, sem_id),
+        )
+        return [Lesson.from_row(r) for r in rows]
+
+    async def _own_subject_ids(self, user: User) -> set[int]:
+        return {s.id for s in await self.list_subjects(user.id, user.semester_id)}
+
+    async def set_lessons(self, user: User, days: dict[int, Sequence[tuple[int, int, int]]]) -> int:
+        """Заменить пары в указанных днях недели: {день: [(пара, неделя, предмет)]}. Возвращает число пар."""
+        own = await self._own_subject_ids(user)
+        count = 0
+        async with self.tx() as db:
+            for weekday, entries in days.items():
+                await db.execute(
+                    "DELETE FROM lessons WHERE user_id = ? AND semester_id = ? AND weekday = ?",
+                    (user.id, user.semester_id, weekday),
+                )
+                for pair, parity, sid in entries:
+                    if sid not in own:
+                        continue
+                    await db.execute(
+                        "INSERT INTO lessons (user_id, semester_id, subject_id, weekday, pair, parity)"
+                        " VALUES (?, ?, ?, ?, ?, ?)",
+                        (user.id, user.semester_id, sid, weekday, pair, parity),
+                    )
+                    count += 1
+        return count
+
+    async def list_changes(self, uid: int, sem_id: int | None) -> list[Change]:
+        rows = await self._all(
+            "SELECT * FROM lesson_changes WHERE user_id = ? AND semester_id = ? ORDER BY day, pair",
+            (uid, sem_id),
+        )
+        return [Change.from_row(r) for r in rows]
+
+    async def set_change(self, user: User, day: str, entries: Sequence[tuple[int, int | None]]) -> None:
+        """Пары на конкретный день вместо расписания: [(пара, предмет или None — пары нет)]."""
+        own = await self._own_subject_ids(user)
+        async with self.tx() as db:
+            await db.execute(
+                "DELETE FROM lesson_changes WHERE user_id = ? AND semester_id = ? AND day = ?",
+                (user.id, user.semester_id, day),
+            )
+            rows = [(0, None), *[(p, sid) for p, sid in entries if sid is None or sid in own]]
+            for pair, sid in rows:
+                await db.execute(
+                    "INSERT INTO lesson_changes (user_id, semester_id, day, pair, subject_id) VALUES (?, ?, ?, ?, ?)",
+                    (user.id, user.semester_id, day, pair, sid),
+                )
+
+    async def clear_change(self, user: User, day: str) -> int:
+        async with self.tx() as db:
+            cur = await db.execute(
+                "DELETE FROM lesson_changes WHERE user_id = ? AND semester_id = ? AND day = ?",
+                (user.id, user.semester_id, day),
+            )
+        return cur.rowcount
+
+    async def set_hours(self, user: User, hours: dict[int, int | None]) -> int:
+        own = await self._own_subject_ids(user)
+        async with self.tx() as db:
+            for sid, value in hours.items():
+                if sid in own:
+                    await db.execute(
+                        "UPDATE subjects SET hours = ? WHERE id = ? AND user_id = ?", (value, sid, user.id)
+                    )
+        return sum(1 for sid in hours if sid in own)
+
+    async def timetable(self, user: User) -> Timetable | None:
+        """Расписание текущего семестра со всеми заменами (None — семестра нет)."""
+        semester = await self.get_semester(user.id, user.semester_id)
+        if semester is None:
+            return None
+        lessons = await self.list_lessons(user.id, semester.id)
+        changes = await self.list_changes(user.id, semester.id)
+        return Timetable(
+            lessons=lessons,
+            changes=Timetable.group_changes(changes),
+            start=await self.study_start(user, semester),
+            bells=load_bells(user.bells),
+            flip=semester.week_flip,
+            session=_range(semester.session_start, semester.session_end),
+            holidays=_range(semester.holidays_start, semester.holidays_end),
+        )
+
+    async def study_start(self, user: User, semester: Semester) -> date:
+        given = to_date(semester.study_start)
+        if given is not None:
+            return given
+        previous = await self.last_archived(user.id)
+        prev_end = to_date(previous.holidays_end) if previous and previous.id != semester.id else None
+        return default_start(semester.term, local_dt(semester.created_at, user.tz).date(), prev_end)
 
     # ------------------------------------------------------------ subjects
 

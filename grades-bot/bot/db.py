@@ -136,6 +136,39 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE subjects ADD COLUMN prev_marks TEXT;  -- «7» или «7 8»; NULL — первый семестр
     """,
+    # v4: расписание — часы предметов, пары по дням недели, замены, своё время пар.
+    """
+    ALTER TABLE users ADD COLUMN bells TEXT;                         -- «08:30-10:00,10:10-11:40»; NULL — стандартное
+    ALTER TABLE semesters ADD COLUMN study_start TEXT;               -- начало занятий; NULL — угадываем
+    ALTER TABLE semesters ADD COLUMN week_flip INTEGER NOT NULL DEFAULT 0;  -- 1 — первая неделя «знаменатель»
+    -- 1 — семестр начат уже с расписанием: при добавлении предметов спрашиваем часы и пары.
+    -- У семестров, начатых до обновления, 0: у них всё по-старому, расписание — по желанию.
+    ALTER TABLE semesters ADD COLUMN plan INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE subjects ADD COLUMN hours INTEGER;                   -- часов по учебному плану; NULL — не знаем
+
+    CREATE TABLE lessons (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        semester_id  INTEGER NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+        subject_id   INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        weekday      INTEGER NOT NULL,                   -- 0 = понедельник
+        pair         INTEGER NOT NULL,                   -- номер пары, с 1
+        parity       INTEGER NOT NULL DEFAULT 0          -- 0 — каждую неделю, 1 — числитель, 2 — знаменатель
+    );
+    CREATE INDEX ix_lessons_semester ON lessons(semester_id, weekday, pair);
+
+    -- Замены на конкретный день. Если у дня есть строки, его пары берутся только отсюда:
+    -- строка pair = 0 — метка «день изменён», subject_id NULL — пары нет.
+    CREATE TABLE lesson_changes (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        semester_id  INTEGER NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+        day          TEXT    NOT NULL,
+        pair         INTEGER NOT NULL,
+        subject_id   INTEGER REFERENCES subjects(id) ON DELETE CASCADE
+    );
+    CREATE INDEX ix_changes_semester ON lesson_changes(semester_id, day);
+    """,
 ]
 
 
