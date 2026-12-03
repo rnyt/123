@@ -165,6 +165,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .big button.on { background: var(--accent); color: var(--accent-text); }
 .bottom { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(12px + var(--safe-b)); background: linear-gradient(transparent, var(--bg) 30%); z-index: 6; display: flex; gap: 8px; }
 .mini { font-size: 12px; padding: 3px 8px; border-radius: 8px; background: var(--bg); color: var(--hint); font-weight: 600; }
+.mini.ok { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }
 .sheet h3 { margin: 18px 4px 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .4px; color: var(--head); }
 .sheet .card { background: var(--bg); }
 .chip[data-g] { cursor: pointer; }
@@ -426,11 +427,11 @@ function subjectSheet() {
     ${pad("pick")}
     <div class="row"><button class="btn ghost" onclick="S.picked.pop();drawPicked()">⌫</button><button class="btn" id="save" onclick="saveGrades()" disabled>Сохранить</button></div>
     <div class="help">Нажми на оценку вверху, чтобы удалить её.</div>`;
-  if (!s.practice) html += hoursBlock(s);
   if (!s.practice) {
+    html += worksBlock(s);
     if (s.okr.length) html += `<h3>ОКР</h3><div class="slots">${s.okr.map((o) => `<button class="slot" onclick="okrPick(${o.slot})"><b style="color:${color(o.v)}">${o.v ?? "—"}</b><span>ОКР ${s.okr.length > 1 ? o.slot : ""}</span></button>`).join("")}</div>`;
     html += sessionBlock(s);
-    html += worksBlock(s);
+    html += hoursBlock(s);
   }
   html += settingsBlock(s) + `</div>`;
   return html;
@@ -502,14 +503,16 @@ function worksBlock(s) {
     const name = (w.kind === "lab" ? "ЛР" : "ПР") + " " + w.num + (w.title ? " · " + esc(w.title) : "");
     return `<div class="work"><button class="st" onclick="act('work_status',{wid:${w.id},status:'${WORK_ST[st][1]}'})">${WORK_ST[st][0]}</button>
       <span class="grow" style="flex:1">${name}${w.grade != null ? ` <span class="chip" style="display:inline-grid;background:${color(w.grade)}">${w.grade}</span>` : ""}</span>
-      <button class="mini" onclick="workGradePick(${w.id})">оценка</button>
+      ${st === "pending" ? `<button class="mini ok" onclick="workPass(${w.id})">✅ Зачтено</button>` : `<button class="mini" onclick="workGradePick(${w.id})">оценка</button>`}
       <button class="x" onclick="confirmBox('Удалить ${name.replace(/'/g, "")}?',()=>act('work_delete',{wid:${w.id}}))">✕</button></div>`;
   }).join("");
   return `<h3>Лабораторные и практические${s.works.total ? ` · зачтено ${s.works.done} из ${s.works.total}` : ""}</h3>
     ${list ? `<div class="card">${list}</div>` : ""}
     <div class="pills"><button class="pill" onclick="act('works_add',{id:S.subj,kind:'lab',count:1},{quiet:true})">+ ЛР</button><button class="pill" onclick="act('works_add',{id:S.subj,kind:'prac',count:1},{quiet:true})">+ ПР</button><button class="pill ghost" onclick="worksMany()">+ несколько</button></div>
-    ${list ? '<div class="help">Нажми на значок: ⏳ не сдавал → ✅ зачтено → ❌ не зачтено.</div>' : ""}`;
+    ${list ? '<div class="help">«✅ Зачтено» — сдал (потом спрошу оценку). Значок слева переключает: ⏳ не сдавал → ✅ зачтено → ❌ не зачтено.</div>' : ""}`;
 }
+/* «Зачтено» — как в чате: отметить и сразу спросить оценку («Убрать оценку» = без оценки). */
+async function workPass(wid) { if (await act("work_status", { wid, status: "passed" }, { quiet: true })) workGradePick(wid); }
 function worksMany() {
   openSheet(() => `<h2 style="margin:4px 0">Добавить работы</h2>
     <div class="field"><span>Вид</span>${seg([["lab", "Лабораторные"], ["prac", "Практические"]], S.wkind || "lab", "S.wkind=$;drawSheet()")}</div>
@@ -517,7 +520,7 @@ function worksMany() {
     <div class="row"><button class="btn ghost" style="flex:.6" onclick="openSubject(S.subj)">Назад</button><button class="btn" onclick="worksManySave()">Добавить</button></div>`);
 }
 async function worksManySave() { if (await act("works_add", { id: S.subj, kind: S.wkind || "lab", count: +val("wcount") || 1 })) openSubject(S.subj); }
-function workGradePick(wid) { S.wid = wid; valuePicker("Оценка за работу", "workGradeSet", `<div class="row" style="margin-bottom:8px"><button class="btn ghost" style="flex:1" onclick="workGradeSet(null)">Убрать оценку</button></div>`); }
+function workGradePick(wid) { S.wid = wid; valuePicker("Оценка за работу", "workGradeSet", `<div class="row" style="margin-bottom:8px"><button class="btn ghost" style="flex:1" onclick="workGradeSet(null)">Без оценки</button></div>`); }
 async function workGradeSet(v) { if (await act("work_grade", { wid: S.wid, value: v })) openSubject(S.subj); }
 
 function practiceBlock(s) {
