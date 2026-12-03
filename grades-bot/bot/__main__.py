@@ -27,6 +27,25 @@ from .storage import SQLiteStorage
 log = logging.getLogger("bot")
 
 
+async def start_tunnel(bot: Bot, config: Config) -> None:
+    """WEBAPP_URL=auto: скачать cloudflared, поднять туннель и ставить кнопку на каждый новый адрес."""
+    from pathlib import Path
+
+    from .tunnel import ensure_binary, run_tunnel, tunnel_command
+
+    async def on_url(url: str) -> None:
+        set_webapp_url(url)
+        await setup_menu_button(bot, url)
+
+    try:
+        proxy = config.proxy if config.proxy and config.proxy.startswith("http") else None
+        binary = await ensure_binary(Path(config.db_path).parent, proxy)
+    except Exception as exc:  # noqa: BLE001
+        log.error("❌ Mini App: не получилось подготовить туннель: %s", exc)
+        return
+    await run_tunnel(tunnel_command(binary, config.webapp_port or 8080), on_url)
+
+
 async def run(config: Config) -> None:
     db = await connect(config.db_path)
     repo = Repo(db, default_tz=config.default_tz)
@@ -42,7 +61,8 @@ async def run(config: Config) -> None:
     dp = build_dispatcher(repo, storage, access)
     tasks: list[asyncio.Task[None]] = []
     runners = []
-    if config.webapp_url:
+    tunnel = config.webapp_url == "auto"
+    if config.webapp_url and not tunnel:
         set_webapp_url(config.webapp_url)
 
     async def on_startup(bot: Bot) -> None:
@@ -53,7 +73,10 @@ async def run(config: Config) -> None:
 
             app = make_app(repo, config.bot_token, access, bot, dp["panel"])
             runners.append(await start_server(app, config.webapp_host, config.webapp_port))
-        await setup_menu_button(bot, config.webapp_url)
+        if tunnel:
+            tasks.append(asyncio.create_task(start_tunnel(bot, config)))
+        else:
+            await setup_menu_button(bot, config.webapp_url)
         tasks.append(asyncio.create_task(reminder_loop(bot, repo, dp["panel"], storage, config.reminder_check_seconds)))
         log.info("Бот @%s запущен. Владелец: %s. База: %s", me.username, config.owner, config.db_path)
         log.info(

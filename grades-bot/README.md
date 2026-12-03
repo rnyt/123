@@ -248,7 +248,7 @@ python -m bot
 | `LOG_LEVEL` | `DEBUG` / `INFO` / `WARNING` | `INFO` |
 | `LOW_MEMORY` | Экономия памяти (~75 МБ вместо ~170 МБ); `0` — выключить | `1` |
 | `TELEGRAM_API_URL` | Свой Bot API сервер, например `http://localhost:8081` | пусто |
-| `WEBAPP_URL` | Адрес Mini App по HTTPS, например `https://grades.example.by` | пусто (выключено) |
+| `WEBAPP_URL` | Адрес Mini App по HTTPS (`https://grades.example.by`) или `auto` — бесплатный адрес Cloudflare | пусто (выключено) |
 | `WEBAPP_PORT` | Порт встроенного веб-сервера (или `PORT` хостинга) | `8080` |
 | `WEBAPP_HOST` | Адрес, на котором слушать | `0.0.0.0` |
 
@@ -256,6 +256,13 @@ python -m bot
 
 Telegram открывает Mini App только по адресу с **https://**. Бот сам поднимает веб-сервер,
 нужно лишь дать ему публичный HTTPS-адрес.
+
+**Самый простой способ (fps.ms, Pterodactyl, любой хостинг без домена):** впиши в `.env` строку `WEBAPP_URL=auto`
+и перезапусти бота. Бот один раз скачает `cloudflared` (~35 МБ в папку `data/`), откроет бесплатный туннель
+Cloudflare и получит адрес вида `https://….trycloudflare.com`, а потом сам поставит кнопку «📱 Оценки».
+Порты открывать не нужно. Минусы: адрес меняется при каждом перезапуске бота (кнопку бот обновляет сам,
+а вот в BotFather этот адрес вписывать не стоит), и `cloudflared` занимает ещё ~30–40 МБ памяти.
+Для постоянного адреса нужен свой домен (варианты ниже).
 
 1. **Получи HTTPS-адрес**, который ведёт на порт `WEBAPP_PORT` (по умолчанию 8080) машины с ботом. Варианты:
    - свой домен и сервер: Caddy (`grades.example.by { reverse_proxy localhost:8080 }`), он сам выпустит сертификат;
@@ -351,6 +358,6 @@ tests/
 
 ```bash
 pip install -r requirements-dev.txt
-pytest            # 226 тестов
+pytest            # 230 тестов
 ruff check .
 ```

@@ -1,0 +1,57 @@
+"""WEBAPP_URL=auto: бот берёт адрес из вывода cloudflared (тут — подставной скрипт вместо cloudflared)."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+from bot.config import load_config
+from bot.tunnel import asset_name, run_tunnel, tunnel_command
+
+FAKE = """
+import sys, time
+print("2026-12-03T10:00:00Z INF Requesting new quick Tunnel on trycloudflare.com...", file=sys.stderr, flush=True)
+print("2026-12-03T10:00:01Z INF |  https://quiet-owl-study-7.trycloudflare.com  |", file=sys.stderr, flush=True)
+time.sleep(0.2)
+"""
+
+
+async def test_tunnel_reports_url_and_restarts(tmp_path: Path) -> None:
+    script = tmp_path / "fake_cloudflared.py"
+    script.write_text(FAKE)
+    seen: list[str] = []
+
+    async def on_url(url: str) -> None:
+        seen.append(url)
+
+    await run_tunnel([sys.executable, str(script)], on_url, delays=(0,), max_runs=2)
+    assert seen == ["https://quiet-owl-study-7.trycloudflare.com"] * 2  # после перезапуска — снова сообщает
+
+
+async def test_missing_binary_does_not_crash() -> None:
+    async def on_url(url: str) -> None:  # pragma: no cover
+        raise AssertionError
+
+    await run_tunnel(["/nonexistent/cloudflared"], on_url, delays=(0,), max_runs=1)
+
+
+def test_helpers() -> None:
+    assert asset_name("x86_64", "Linux") == "cloudflared-linux-amd64"
+    assert asset_name("aarch64", "Linux") == "cloudflared-linux-arm64"
+    assert asset_name("x86_64", "Windows") is None
+    assert tunnel_command(Path("/data/cloudflared"), 8080)[-1] == "http://127.0.0.1:8080"
+
+
+def test_config_auto(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BOT_TOKEN", "123:abc")
+    monkeypatch.setenv("WEBAPP_URL", "auto")
+    monkeypatch.delenv("WEBAPP_PORT", raising=False)
+    monkeypatch.delenv("PORT", raising=False)
+    monkeypatch.delenv("WEBAPP_HOST", raising=False)
+    config = load_config()
+    assert (config.webapp_url, config.webapp_host, config.webapp_port) == ("auto", "127.0.0.1", 8080)
+    monkeypatch.setenv("WEBAPP_URL", "http://example.org")
+    with pytest.raises(SystemExit):
+        load_config()
