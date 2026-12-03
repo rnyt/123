@@ -47,6 +47,14 @@ def available() -> bool:
     return True
 
 
+def _forward_done(task: asyncio.Future) -> None:
+    if task.cancelled():
+        return
+    exc = task.exception()
+    if exc is not None:
+        log.warning("localhost.run не дал туннель: %s: %s", type(exc).__name__, exc)
+
+
 async def _session(port: int, on_url: Callable[[str], Awaitable[None]], host: str, ssh_port: int) -> bool:
     """Одно подключение: держим, пока сервер не закроет. True — адрес успели получить."""
     asyncssh = _quiet_import()
@@ -64,9 +72,19 @@ async def _session(port: int, on_url: Callable[[str], Awaitable[None]], host: st
         connect_timeout=30,
     ) as conn:
         log.info("Подключился к %s, прошу туннель…", host)
-        await asyncio.wait_for(conn.forward_remote_port("localhost", REMOTE_PORT, "127.0.0.1", port), 30)
-        # Как обычный ssh в консоли: с терминалом localhost.run точно печатает адрес.
-        proc = await conn.create_process(term_type="xterm", term_size=(200, 50), stderr=asyncssh.STDOUT)
+        # Как обычный ssh: просьбу о туннеле и сессию — одновременно. localhost.run отвечает на
+        # просьбу только когда сессия (куда он печатает адрес) уже открыта — ждать ответа заранее нельзя.
+        forward = asyncio.ensure_future(conn.forward_remote_port("localhost", REMOTE_PORT, "127.0.0.1", port))
+        try:
+            # С терминалом, как ssh в консоли: так localhost.run точно печатает адрес.
+            proc = await asyncio.wait_for(
+                conn.create_process(term_type="xterm", term_size=(200, 50), stderr=asyncssh.STDOUT), 30
+            )
+        except BaseException:
+            forward.cancel()
+            raise
+        log.info("Сессия открыта, жду адрес…")
+        forward.add_done_callback(_forward_done)
         shown = 0
 
         async def read_line() -> str:

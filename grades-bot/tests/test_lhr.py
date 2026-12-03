@@ -28,12 +28,24 @@ class FakeLocalhostRun(asyncssh.SSHServer):
     def begin_auth(self, username: str) -> bool:
         return False  # без пароля и ключа
 
+    session_open: asyncio.Event | None = None
+
     def server_requested(self, listen_host: str, listen_port: int):
         FakeLocalhostRun.requested.append((listen_host, listen_port))
-        return True
+        opened = FakeLocalhostRun.session_open
+
+        async def after_session() -> bool:
+            # Как localhost.run: отвечает на -R только когда сессия уже открыта.
+            if opened is not None:
+                await asyncio.wait_for(opened.wait(), 10)
+            return True
+
+        return after_session()
 
 
 async def handle_session(process) -> None:
+    if FakeLocalhostRun.session_open is not None:
+        FakeLocalhostRun.session_open.set()
     process.stdout.write("\r\n===\r\nabc123.lhr.life tunneled with tls termination, https://abc123.lhr.life\r\n")
     await asyncio.sleep(3600)
 
@@ -46,6 +58,7 @@ async def test_tunnel_through_fake_localhost_run(monkeypatch) -> None:
     app.router.add_get("/", hello)
     remote = free_port()
     monkeypatch.setattr(lhr, "REMOTE_PORT", remote)
+    monkeypatch.setattr(FakeLocalhostRun, "session_open", asyncio.Event())
     key = asyncssh.generate_private_key("ssh-ed25519")
     server = await asyncssh.create_server(
         FakeLocalhostRun, "127.0.0.1", 0, server_host_keys=[key], process_factory=handle_session
@@ -65,8 +78,16 @@ async def test_tunnel_through_fake_localhost_run(monkeypatch) -> None:
             assert urls == ["https://abc123.lhr.life"]
             assert FakeLocalhostRun.requested == [("localhost", remote)]
             # Запрос, пришедший на «порт 80» сервера, доходит до бота через туннель.
-            async with ClientSession() as http, http.get(f"http://127.0.0.1:{remote}/") as resp:
-                assert await resp.text() == "бот на месте"
+            async with ClientSession() as http:
+                for _ in range(50):  # порт на «сервере» открывается сразу после ответа на -R
+                    try:
+                        async with http.get(f"http://127.0.0.1:{remote}/") as resp:
+                            assert await resp.text() == "бот на месте"
+                            break
+                    except OSError:
+                        await asyncio.sleep(0.1)
+                else:
+                    raise AssertionError("туннель не пропустил запрос")
         finally:
             task.cancel()
             server.close()
