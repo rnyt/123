@@ -71,7 +71,9 @@ async def save_week(ctx: Ctx, text: str) -> tuple[bool, str]:
     days = {wd: p.entries for wd, p in parsed.items()}
     notice = []
     if days:
-        count = await ctx.repo.set_lessons(ctx.user, days, {wd: p.kinds for wd, p in parsed.items()})
+        count = await ctx.repo.set_lessons(
+            ctx.user, days, {wd: p.kinds for wd, p in parsed.items()}, {wd: p.titles for wd, p in parsed.items()}
+        )
         notice.append(saved_notice(days, count))
     if problems:
         notice.append(problems_notice(problems))
@@ -178,7 +180,7 @@ async def plan_weekday_text(message: Message, ctx: Ctx) -> None:
     if parsed.problems and not parsed.entries:
         await ctx.show(message, await ps.weekday_screen(ctx.repo, ctx.user, wd, problems_notice(parsed.problems)))
         return
-    count = await ctx.repo.set_lessons(ctx.user, {wd: parsed.entries}, {wd: parsed.kinds})
+    count = await ctx.repo.set_lessons(ctx.user, {wd: parsed.entries}, {wd: parsed.kinds}, {wd: parsed.titles})
     notice = f"✅ {WEEKDAYS[wd]}: {plural(count, PAIR_FORMS)}"
     if parsed.problems:
         notice += "\n" + problems_notice(parsed.problems)
@@ -260,7 +262,7 @@ async def plan_change_text(message: Message, ctx: Ctx) -> None:
     if not parsed.entries:
         await _change(message, ctx, offset, problems_notice(parsed.problems or [text[:30]]))
         return
-    await ctx.repo.set_change(ctx.user, day.isoformat(), [(pair, sid) for pair, _, sid in parsed.entries])
+    await ctx.repo.set_change(ctx.user, day.isoformat(), [(pair, sid) for pair, _, sid in parsed.entries if sid])
     notice = f"🔁 Замены на {fmt_day(day)} сохранены."
     if parsed.problems:
         notice += "\n" + problems_notice(parsed.problems)

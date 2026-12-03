@@ -26,6 +26,7 @@ from .schedule import (
     Timetable,
     fmt_when,
     progress,
+    slot_name,
     week_of,
 )
 
@@ -130,7 +131,7 @@ def today_line(table: Timetable | None, subjects: Sequence[Subject], user: User)
         when = "Сегодня" if shift == 0 else "Завтра" if shift == 1 else f"{WEEKDAYS[day.weekday()]} {day:%d.%m}"
         if uses_parity(table):
             when += f", {PARITY_LABEL[table.week_parity(day)]}"
-        items = [f"{s.pair}. {esc(names.get(s.subject_id or 0, '?'))}" for s in slots]
+        items = [f"{s.pair}. {esc(slot_name(names, s.subject_id, s.title))}" for s in slots]
         return f"🏫 {when}: " + " · ".join(items)
     return None
 

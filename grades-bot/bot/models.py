@@ -214,12 +214,13 @@ class Lesson(Row):
     """Пара в расписании: день недели (0 — пн), номер пары и неделя (0 — каждая, 1 — числ., 2 — знам.)."""
 
     id: int
-    subject_id: int
+    subject_id: int | None  # None — факультатив (не предмет, без оценок)
     weekday: int
     pair: int
     parity: int
     kind: str = ""  # "" — обычная пара, lab — лабораторная, prac — практическая
     subgroup: int = 0  # 0 — вся группа, 1/2 — подгруппа
+    title: str = ""  # название факультатива
 
 
 @dataclass(slots=True)

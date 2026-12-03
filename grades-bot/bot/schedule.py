@@ -66,6 +66,7 @@ class Parsed:
     entries: list[tuple[int, int, int]] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     kinds: dict[tuple[int, int], tuple[str, int]] = field(default_factory=dict)  # (пара, неделя) → (ЛР/ПР, подгр.)
+    titles: dict[tuple[int, int], str] = field(default_factory=dict)  # (пара, неделя) → факультатив (предмет 0)
 
 
 LAB, PRAC = "lab", "prac"
@@ -75,6 +76,26 @@ KIND_ICON = {LAB: "🔬", PRAC: "🛠"}
 _KIND = re.compile(
     r"\s+[(\[]?\s*(лр|лаб\w*|пр|практ\w*)\.?\s*(?:([12])\s*(?:п|пг|подгр\w*)?\.?)?\s*[)\]]?\s*$", re.IGNORECASE
 )
+
+
+ELECTIVE = 0  # «предмет» факультатива в Parsed.entries: в расписании есть, оценок нет
+ELECTIVE_ICON = "✨"
+_ELECTIVE = re.compile(
+    r"^(?:факультатив\w*(?:\s*[:\-–—]\s*|\s+)|(?:фак\.|ф\.?)(?:\s*:\s*|\s+))(?P<a>\S.*)$"
+    r"|^(?P<b>\S.*?)\s*[(\[]\s*(?:ф|фак\w*\.?)\s*[)\]]$"
+    r"|^(?P<c>факультатив)$",
+    re.IGNORECASE,
+)
+MAX_TITLE = 40
+
+
+def split_elective(name: str) -> str | None:
+    """«ф Робототехника», «Факультатив: Робототехника», «Робототехника (ф)» → «Робототехника»."""
+    m = _ELECTIVE.match(name.strip())
+    if not m:
+        return None
+    title = (m.group("a") or m.group("b") or "Факультатив").strip()
+    return title[:1].upper() + title[1:MAX_TITLE]
 
 
 def split_kind(name: str) -> tuple[str, str, int]:
@@ -130,12 +151,17 @@ def parse_day(text: str, subjects: Sequence[Subject], allow_parity: bool = True)
         for parity, name in zip(parities, halves, strict=False):
             if not name or name.lower() in _EMPTY:
                 continue
-            name, kind, subgroup = split_kind(name)
-            subject, problem = _find(name, subjects)
-            if subject is None:
-                result.problems.append(problem or f"«{name}»")
-                continue
             key = (pair, parity)
+            elective = split_elective(name)
+            if elective is not None:
+                kind, subgroup, sid = "", 0, ELECTIVE
+            else:
+                name, kind, subgroup = split_kind(name)
+                subject, problem = _find(name, subjects)
+                if subject is None:
+                    result.problems.append(problem or f"«{name}»")
+                    continue
+                sid = subject.id
             if kind:
                 result.kinds[key] = (kind, subgroup)
             clash = any(p == pair for p, _ in taken) if parity == EVERY else (pair, EVERY) in taken
@@ -143,7 +169,9 @@ def parse_day(text: str, subjects: Sequence[Subject], allow_parity: bool = True)
                 result.problems.append(f"{pair}-я пара указана дважды")
                 continue
             taken.add(key)
-            result.entries.append((pair, parity, subject.id))
+            if elective is not None:
+                result.titles[key] = elective
+            result.entries.append((pair, parity, sid))
         pair += 1
     return result
 
@@ -269,6 +297,7 @@ class Slot:
     status: str  # "plan" — по расписанию, "changed" — замена, "cancelled" — пару убрали
     kind: str = ""  # lab / prac — лабораторная или практическая
     subgroup: int = 0
+    title: str = ""  # факультатив: subject_id None, название здесь
 
 
 def default_start(term: int | None, created: date, previous_holidays_end: date | None = None) -> date:
@@ -329,7 +358,7 @@ class Timetable:
     def planned(self, day: date) -> list[Slot]:
         parity = self.week_parity(day)
         found = [
-            Slot(x.pair, x.subject_id, "plan", x.kind, x.subgroup)
+            Slot(x.pair, x.subject_id, "plan", x.kind, x.subgroup, x.title)
             for x in self.lessons
             if x.weekday == day.weekday()
             and x.parity in (EVERY, parity)
@@ -358,8 +387,9 @@ class Timetable:
                 same = plan.get(pair) == given[pair]
                 kind = planned[pair].kind if same else ""
                 slots.append(Slot(pair, given[pair], "plan" if same else "changed", kind))
-            elif with_cancelled and plan.get(pair) is not None:
-                slots.append(Slot(pair, plan[pair], "cancelled", planned[pair].kind))
+            elif with_cancelled and pair in planned:
+                old = planned[pair]
+                slots.append(Slot(pair, old.subject_id, "cancelled", old.kind, old.subgroup, old.title))
         return slots
 
     def end_bound(self) -> date:
@@ -462,3 +492,10 @@ def fmt_when(item: tuple[date, int] | None, today: date | None = None) -> str:
         if day == today - timedelta(days=1):
             return f"вчера, {pair}-я пара"
     return f"{WEEKDAYS[day.weekday()].lower()} {day:%d.%m}, {pair}-я пара"
+
+
+def slot_name(names: dict[int, str], subject_id: int | None, title: str = "") -> str:
+    """Как подписать пару: предмет по названию, факультатив — своим названием."""
+    if subject_id is None and title:
+        return f"{title} {ELECTIVE_ICON}"
+    return names.get(subject_id or 0, "?")

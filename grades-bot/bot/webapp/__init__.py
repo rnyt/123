@@ -21,7 +21,7 @@ from ..dates import fmt_range
 from ..logic import Overview, display_name
 from ..models import PRACTICE_LABEL, User
 from ..plan_text import now_local, practice_phase
-from ..schedule import EVEN, KIND_LABEL, ODD, PARITY_LABEL, WEEKDAYS, fmt_bell, progress, week_of
+from ..schedule import EVEN, KIND_LABEL, ODD, PARITY_LABEL, WEEKDAYS, fmt_bell, progress, slot_name, week_of
 from ..screens import phase_line, value_label
 
 if TYPE_CHECKING:
@@ -151,7 +151,8 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
                     {
                         "pair": s.pair,
                         "time": fmt_bell(table.bells, s.pair),
-                        "name": names.get(s.subject_id or 0, "—") if s.subject_id else "Нет пары",
+                        "name": slot_name(names, s.subject_id, s.title) if s.subject_id or s.title else "Нет пары",
+                        "elective": s.subject_id is None and bool(s.title),
                         "status": s.status,
                         "kind": KIND_LABEL.get(s.kind, ""),
                         "sub": s.subgroup,

@@ -35,8 +35,10 @@ from .schedule import (
     WEEKDAYS,
     WEEKDAYS_ACC,
     WEEKDAYS_FULL,
+    Slot,
     Timetable,
     fmt_bell,
+    slot_name,
     week_of,
 )
 from .screens import Row, Screen, btn, chunks, esc, mark, markup, with_notice
@@ -48,7 +50,8 @@ FORMAT_HELP = [
     "<code>-/ТОЭ</code> — только по знаменателю;",
     "• можно с номером: <code>3 Физика</code>;",
     "• <code>Физика лр</code> — лабораторная, <code>Физика пр</code> — практическая; "
-    "<code>Физика лр2</code> — ЛР только у 2-й подгруппы;",
+    "<code>Физика лр2</code> — ЛР только у 2-й подгруппы (если вас делят);",
+    "• <code>ф Робототехника</code> — факультатив: он есть в расписании, но это не предмет и оценок нет;",
     "• названия можно сокращать, как при вводе оценок.",
 ]
 
@@ -61,10 +64,9 @@ def kind_tag(kind: str, subgroup: int = 0) -> str:
     return tag + (f" ({subgroup} подгр.)" if subgroup else "")
 
 
-def _slot_line(
-    table: Timetable, names: dict[int, str], pair: int, sid: int | None, status: str, kind: str = "", sub: int = 0
-) -> str:
-    name = esc(names.get(sid or 0, "?")) + kind_tag(kind, sub)
+def _slot_line(table: Timetable, names: dict[int, str], s: Slot) -> str:
+    pair, status = s.pair, s.status
+    name = esc(slot_name(names, s.subject_id, s.title)) + kind_tag(s.kind, s.subgroup)
     when = fmt_bell(table.bells, pair)
     if status == "changed":
         return f"{pair}. {when} · 🔁 <b>{name}</b> <i>(замена)</i>"
@@ -84,7 +86,7 @@ def day_lines(table: Timetable, names: dict[int, str], day: date) -> list[str]:
         if day < table.start:
             return [f"<i>Занятия начнутся {fmt_day(table.start)}.</i>"]
         return ["Пар нет 🎉"]
-    return [_slot_line(table, names, s.pair, s.subject_id, s.status, s.kind, s.subgroup) for s in slots]
+    return [_slot_line(table, names, s) for s in slots]
 
 
 def week_offset(day: date, today: date) -> int:
@@ -149,7 +151,8 @@ def week_lines(table: Timetable, subjects: Sequence[Subject]) -> list[str]:
         pairs: dict[int, dict[int, str]] = {}
         for x in items:
             suffix = f" {KIND_LABEL[x.kind].lower()}{x.subgroup or ''}" if x.kind else ""
-            pairs.setdefault(x.pair, {})[x.parity] = esc(names.get(x.subject_id, "?")) + suffix
+            label = f"ф {x.title}" if x.subject_id is None else names.get(x.subject_id, "?")
+            pairs.setdefault(x.pair, {})[x.parity] = esc(label) + suffix
         parts = []
         for pair in sorted(pairs):
             by = pairs[pair]
@@ -177,7 +180,7 @@ def _dated_week(table: Timetable, subjects: Sequence[Subject], monday: date, tod
             body = f"🏭 {esc(names.get(practice[2], 'практика'))}"
         elif slots:
             body = " · ".join(
-                f"{x.pair}. {esc(names.get(x.subject_id or 0, '?'))}"
+                f"{x.pair}. {esc(slot_name(names, x.subject_id, x.title))}"
                 + (f" {KIND_ICON[x.kind]}" if x.kind else "")
                 + (" 🔁" if x.status == "changed" else "")
                 for x in slots
@@ -266,7 +269,7 @@ async def weekday_screen(repo: Repo, user: User, wd: int, notice: str | None = N
     if items:
         for x in items:
             suffix = {ODD: " <i>(числ.)</i>", EVEN: " <i>(знам.)</i>"}.get(x.parity, "")
-            lines.append(f"{x.pair}. {esc(names.get(x.subject_id, '?'))}{suffix}")
+            lines.append(f"{x.pair}. {esc(slot_name(names, x.subject_id, x.title))}{suffix}")
     else:
         lines.append("Пар нет.")
     example = ", ".join(typed(s) for s in subjects[:3]) or "Матан, Физика"
@@ -301,11 +304,11 @@ async def change_screen(repo: Repo, user: User, offset: int, notice: str | None 
     if table is not None:
         planned = table.planned(day)
         lines.append("<b>По расписанию:</b>")
-        lines += [f"{s.pair}. {esc(names.get(s.subject_id or 0, '?'))}" for s in planned] or ["Пар нет"]
+        lines += [f"{s.pair}. {esc(slot_name(names, s.subject_id, s.title))}" for s in planned] or ["Пар нет"]
         if changed:
             lines += ["", "<b>С заменами:</b>"]
             lines += [
-                f"{s.pair}. {esc(names.get(s.subject_id or 0, '?'))}" + (" 🔁" if s.status == "changed" else "")
+                f"{s.pair}. {esc(slot_name(names, s.subject_id, s.title))}" + (" 🔁" if s.status == "changed" else "")
                 for s in table.day(day)
             ] or ["Пар нет"]
     example = ", ".join(typed(s) for s in subjects[:2]) or "Матан, Физика"

@@ -268,6 +268,7 @@ class Repo:
         user: User,
         days: dict[int, Sequence[tuple[int, int, int]]],
         kinds: dict[int, dict[tuple[int, int], tuple[str, int]]] | None = None,
+        titles: dict[int, dict[tuple[int, int], str]] | None = None,
     ) -> int:
         """Заменить пары в указанных днях недели: {день: [(пара, неделя, предмет)]}. Возвращает число пар.
 
@@ -282,14 +283,17 @@ class Repo:
                     (user.id, user.semester_id, weekday),
                 )
                 extra = (kinds or {}).get(weekday, {})
+                named = (titles or {}).get(weekday, {})
                 for pair, parity, sid in entries:
-                    if sid not in own:
+                    title = named.get((pair, parity), "") if sid == 0 else ""
+                    if sid not in own and not title:
                         continue
                     kind, subgroup = extra.get((pair, parity), ("", 0))
                     await db.execute(
-                        "INSERT INTO lessons (user_id, semester_id, subject_id, weekday, pair, parity, kind, subgroup)"
-                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                        (user.id, user.semester_id, sid, weekday, pair, parity, kind, subgroup),
+                        "INSERT INTO lessons"
+                        " (user_id, semester_id, subject_id, weekday, pair, parity, kind, subgroup, title)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (user.id, user.semester_id, sid or None, weekday, pair, parity, kind, subgroup, title),
                     )
                     count += 1
         return count

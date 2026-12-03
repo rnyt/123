@@ -20,6 +20,7 @@ from bot.schedule import (
     parse_hours,
     parse_week,
     progress,
+    split_elective,
     split_kind,
 )
 from tests.conftest import onboard
@@ -525,3 +526,58 @@ async def test_hours_with_labs_from_subject_settings(env) -> None:
     assert "⏱ Часы: 54 ч, из них ЛР и ПР 16 ч" in c.text
     await c.press("Назад")
     assert "🔬 ЛР и ПР по плану: 16 ч ≈ 8 работ по 2 ч" not in c.text  # без расписания — только часы
+
+
+# ---------------------------------------------------------------- факультативы
+
+
+def test_elective_marks() -> None:
+    assert split_elective("ф Робототехника") == "Робототехника"
+    assert split_elective("Факультатив: шахматы") == "Шахматы"
+    assert split_elective("Робототехника (ф)") == "Робототехника"
+    assert split_elective("факультатив") == "Факультатив"
+    assert split_elective("ф-ра") is None and split_elective("Физика") is None  # физкультура — не факультатив
+    p = parse_day("матан, ф Робототехника, -/факультатив: шахматы", SUBJECTS)
+    assert p.problems == []
+    assert p.entries == [(1, EVERY, 1), (2, EVERY, 0), (3, EVEN, 0)]
+    assert p.titles == {(2, EVERY): "Робототехника", (3, EVEN): "Шахматы"}
+
+
+async def test_elective_only_in_schedule(env) -> None:
+    c: Client = env.client
+    await onboard(c, schedule="Пн: матан, ф Робототехника\nСр: -, матан, англ, Шахматы (ф)")
+    await c.press("🗓 Расписание")
+    assert "· Шахматы ✨" in c.text  # сегодня среда
+    await c.press("📅 Вся неделя")
+    assert "2. Робототехника ✨" in c.text
+    await c.press("Изменить")
+    assert "2. ф Робототехника" in c.text  # шаблон можно отправить обратно
+    subjects = await env.repo.list_subjects(777, (await env.repo.get_user(777)).semester_id)
+    assert [s.name for s in subjects] == ["Высшая математика", "Физика", "Программирование", "Английский язык"]
+    await c.send("/menu")
+    assert "Робототехника" not in " ".join(c.labels)  # не предмет: нет кнопки и оценок
+
+
+async def test_migration_keeps_lessons_and_allows_electives() -> None:
+    async with aiosqlite.connect(":memory:") as db:
+        db.row_factory = aiosqlite.Row
+        await db.execute("PRAGMA foreign_keys = ON")
+        for number, script in enumerate(MIGRATIONS[:6], start=1):
+            await db.executescript(f"BEGIN;\n{script}\nPRAGMA user_version = {number};\nCOMMIT;")
+        await db.execute("INSERT INTO users (id, created_at) VALUES (1, 0)")
+        await db.execute("INSERT INTO semesters (id, user_id, title, created_at) VALUES (1, 1, 'x', 0)")
+        await db.execute(
+            "INSERT INTO subjects (id, user_id, semester_id, name, position, created_at) VALUES (5, 1, 1, 'Физика', 1, 0)"
+        )
+        await db.execute(
+            "INSERT INTO lessons (user_id, semester_id, subject_id, weekday, pair, kind) VALUES (1, 1, 5, 0, 2, 'lab')"
+        )
+        await db.commit()
+        await migrate(db)
+        rows = [
+            tuple(r) for r in await (await db.execute("SELECT subject_id, pair, kind, title FROM lessons")).fetchall()
+        ]
+        assert rows == [(5, 2, "lab", "")]
+        await db.execute(
+            "INSERT INTO lessons (user_id, semester_id, weekday, pair, title) VALUES (1, 1, 0, 3, 'Шахматы')"
+        )

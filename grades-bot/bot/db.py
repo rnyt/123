@@ -186,6 +186,26 @@ MIGRATIONS: list[str] = [
     ALTER TABLE lessons ADD COLUMN subgroup INTEGER NOT NULL DEFAULT 0;  -- 0 — вся группа, 1/2 — подгруппа
     ALTER TABLE users ADD COLUMN subgroup INTEGER NOT NULL DEFAULT 0;    -- моя подгруппа; 0 — не делимся
     """,
+    # v7: факультативы — занятия только в расписании: без оценок и не предмет (subject_id NULL, title — название).
+    """
+    CREATE TABLE lessons_v7 (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        semester_id  INTEGER NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+        subject_id   INTEGER REFERENCES subjects(id) ON DELETE CASCADE,  -- NULL — факультатив
+        weekday      INTEGER NOT NULL,
+        pair         INTEGER NOT NULL,
+        parity       INTEGER NOT NULL DEFAULT 0,
+        kind         TEXT NOT NULL DEFAULT '',
+        subgroup     INTEGER NOT NULL DEFAULT 0,
+        title        TEXT NOT NULL DEFAULT ''                              -- название факультатива
+    );
+    INSERT INTO lessons_v7 (id, user_id, semester_id, subject_id, weekday, pair, parity, kind, subgroup)
+        SELECT id, user_id, semester_id, subject_id, weekday, pair, parity, kind, subgroup FROM lessons;
+    DROP TABLE lessons;
+    ALTER TABLE lessons_v7 RENAME TO lessons;
+    CREATE INDEX ix_lessons_semester ON lessons(semester_id, weekday, pair);
+    """,
 ]
 
 
