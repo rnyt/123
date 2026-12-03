@@ -73,6 +73,8 @@ async def run(config: Config) -> None:
 
             app = make_app(repo, config.bot_token, access, bot, dp["panel"])
             runners.append(await start_server(app, config.webapp_host, config.webapp_port))
+        if not config.webapp_url:
+            log.info("📱 Mini App выключено — чтобы включить, добавь в .env строку WEBAPP_URL=auto")
         if tunnel:
             tasks.append(asyncio.create_task(start_tunnel(bot, config)))
         else:
