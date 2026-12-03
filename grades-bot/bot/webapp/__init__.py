@@ -22,7 +22,7 @@ from ..logic import Overview, display_name
 from ..models import PRACTICE_LABEL, User
 from ..plan_text import now_local, practice_phase
 from ..schedule import EVEN, KIND_LABEL, ODD, PARITY_LABEL, WEEKDAYS, fmt_bell, progress, slot_name, week_of
-from ..screens import phase_line, value_label
+from ..screens import TZ_CHOICES, phase_line, value_label
 
 if TYPE_CHECKING:
     from aiogram import Bot
@@ -113,10 +113,37 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
             "value": value_label(v),
             "grades": [{"id": g.id, "v": g.value, "okr": g.okr_no} for g in v.grades if g.work_id is None],
             "works": {"done": sum(w.passed for w in v.works), "total": len(v.works)},
+            "work_list": [
+                {
+                    "id": w.id,
+                    "kind": w.kind,
+                    "num": w.num,
+                    "title": w.title,
+                    "passed": w.passed,
+                    "failed": w.failed,
+                    "grade": v.work_grades[w.id].value if w.id in v.work_grades else None,
+                }
+                for w in v.works
+            ],
+            "okr": [{"slot": slot, "v": g.value if g else None} for slot, g in v.okr_slots],
             "control": v.control_label,
+            "control_code": v.control,
+            "project": bool(v.subject.project),
+            "project_grade": v.subject.project_grade,
+            "exam_grade": v.subject.exam_grade,
+            "credit": v.subject.credit,
+            "general": bool(v.subject.general),
+            "hours": v.subject.hours,
+            "lab_hours": v.subject.lab_hours,
+            "semester_grade": v.semester_grade,
+            "can_exempt": v.can_exempt,
+            "formula": _plain(v.formula),
+            "goal": _goal(v),
             "final": final.note if final is not None else None,
             "problems": v.reasons()[:3],
             "practice": v.is_practice,
+            "practice_mode": v.subject.practice_mode,
+            "practice_grade": v.subject.practice_grade,
             "plan": None,
         }
         if v.is_practice:
@@ -173,6 +200,14 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
             parity = PARITY_LABEL[table.week_parity(today)]
 
     phase = phase_line(semester, today, previous)
+    archive = []
+    for sem in await repo.list_semesters(user.id):
+        if sem.id == user.semester_id:
+            continue
+        sem_views = await repo.views(user, sem.id)
+        archive.append(
+            {"id": sem.id, "label": sem.label, "avg": _num(Overview(sem_views).avg), "count": len(sem_views)}
+        )
     return {
         "user": {
             "name": user.name.split()[0] if user.name.strip() else "",
@@ -189,6 +224,75 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
         "week": week,
         "parity": parity,
         "subjects": subjects,
+        "onboarded": bool(user.onboarded),
+        "settings": {
+            "scale": user.scale,
+            "pass_mark": user.pass_mark,
+            "remind_every": user.remind_every,
+            "remind_time": user.remind_time,
+            "skip_sunday": bool(user.skip_sunday),
+            "works_reminders": bool(user.works_reminders),
+            "tz": user.tz,
+            "calc_mode": user.calc_mode,
+            "final_mode": user.final_mode,
+            "subgroup": user.subgroup,
+        },
+        "sem": {
+            "id": semester.id if semester else None,
+            "course": semester.course if semester else None,
+            "term": semester.term if semester else None,
+            "session": fmt_range(semester.session_start, semester.session_end)
+            if semester and semester.session_start
+            else None,
+            "holidays": fmt_range(semester.holidays_start, semester.holidays_end)
+            if semester and semester.holidays_start
+            else None,
+            "study_start": table.start.strftime("%d.%m.%Y") if table is not None else None,
+            "complete": bool(views) and ov.session_complete,
+        },
+        "plan": _plan_info(table, views, user),
+        "archive": archive,
+        "tz_choices": [{"label": label, "tz": tz} for label, tz in TZ_CHOICES],
+    }
+
+
+def _goal(v) -> str | None:
+    goal = v.goal
+    if goal is None or not goal.options:
+        return None
+    variants = " или ".join(f"{count} × {grade}" for grade, count in goal.options)
+    return f"До {goal.target}: {variants}"
+
+
+def _plan_info(table, views, user: User) -> dict[str, Any]:
+    """Расписание для правки: текст по дням (его можно отправить обратно), время пар, недели."""
+    from ..schedule import EVERY, load_bells
+
+    names = {v.id: (v.short or display_name(v.name)) for v in views}
+    days = []
+    for wd in range(7):
+        items = sorted(
+            (x for x in (table.lessons if table else []) if x.weekday == wd), key=lambda x: (x.pair, x.parity)
+        )
+        by_pair: dict[int, dict[int, str]] = {}
+        for x in items:
+            label = f"ф {x.title}" if x.subject_id is None else names.get(x.subject_id, "?")
+            if x.kind:
+                label += f" {KIND_LABEL[x.kind].lower()}{x.subgroup or ''}"
+            by_pair.setdefault(x.pair, {})[x.parity] = label
+        parts = []
+        for pair in sorted(by_pair):
+            by = by_pair[pair]
+            text = by[EVERY] if EVERY in by else f"{by.get(ODD, '-')}/{by.get(EVEN, '-')}"
+            parts.append(f"{pair}. {text}")
+        days.append({"wd": wd, "name": WEEKDAYS[wd], "text": ", ".join(parts)})
+    bells = load_bells(user.bells)
+    return {
+        "has": bool(table and table.lessons),
+        "days": days,
+        "bells": ", ".join(f"{a:%H:%M}-{b:%H:%M}" for a, b in bells),
+        "custom_bells": bool(user.bells),
+        "parity_used": bool(table and any(x.parity in (ODD, EVEN) for x in table.lessons)),
     }
 
 
@@ -272,6 +376,30 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
         await refresh_panel(user)
         return web.json_response({"removed": removed, "state": await build_state(repo, user)})
 
+    async def do(request: web.Request) -> web.Response:
+        from .api import OPS, ApiError, Req
+
+        user = await auth(request)
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        if not isinstance(body, dict) or body.get("op") not in OPS:
+            raise web.HTTPBadRequest(text=json.dumps({"error": "Неизвестное действие"}))
+        req = Req(body)
+        try:
+            notice = await OPS[body["op"]](repo, user, req, bot)
+        except ApiError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        user = await repo.get_user(user.id) or user
+        await refresh_panel(user)
+        answer: dict[str, Any] = {"notice": notice, "state": await build_state(repo, user)}
+        if "_ids" in body:
+            answer["ids"] = body["_ids"]
+        if "_previous" in body:
+            answer["previous"] = body["_previous"]
+        return web.json_response(answer)
+
     @web.middleware
     async def errors(request: web.Request, handler):
         try:
@@ -289,6 +417,7 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
     app.router.add_get("/api/state", state)
     app.router.add_post("/api/grades", add)
     app.router.add_post("/api/undo", undo)
+    app.router.add_post("/api/do", do)
     return app
 
 

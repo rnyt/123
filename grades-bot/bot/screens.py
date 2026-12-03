@@ -443,6 +443,11 @@ def _trend_line(ov: Overview) -> str | None:
 WEBAPP_URL: str | None = None  # адрес Mini App (WEBAPP_URL в .env); без него кнопки «📱 Приложение» нет
 
 
+def app_button() -> InlineKeyboardButton:
+    assert WEBAPP_URL
+    return InlineKeyboardButton(text="📱 Открыть приложение", web_app=WebAppInfo(url=WEBAPP_URL))
+
+
 def set_webapp_url(url: str | None) -> None:
     global WEBAPP_URL
     WEBAPP_URL = url
@@ -486,6 +491,13 @@ async def main_screen(repo: Repo, user: User, notice: str | None = None, top_row
             lines += ["", *attestation]
         lines += ["", f"<i>💡 {random.choice(tips(user))}</i>"]
 
+    if WEBAPP_URL:
+        # Всё управление — в Mini App: в чате только сводка и кнопка приложения.
+        lines = [x for x in lines if not x.startswith(("<i>💡", "Предметов пока нет"))]
+        while lines and not lines[-1]:
+            lines.pop()
+        lines += ["", "📱 <i>Оценки, предметы, расписание и настройки — в приложении 👇</i>"]
+        return Screen(with_notice(notice, lines), markup([[app_button()]]))
     rows: list[Row] = list(top_rows)
     if ov.session_complete and not any(Arch(a="ask").pack() == b.callback_data for r in top_rows for b in r):
         rows.append([btn("🗂 Архивировать семестр", Arch(a="ask"))])
@@ -493,8 +505,6 @@ async def main_screen(repo: Repo, user: User, notice: str | None = None, top_row
     rows.append([btn("➕ Предметы", Nav(to="add_subj")), btn("📊 Статистика", Nav(to="stats"))])
     rows.append([btn("🗂 Архив", Arch(a="list")), btn("⚙️ Настройки", Nav(to="settings"))])
     rows.append([btn("🗓 Расписание", Plan(a="day")), btn("❓ Помощь", Nav(to="help"))])
-    if WEBAPP_URL:
-        rows.append([InlineKeyboardButton(text="📱 Открыть приложение", web_app=WebAppInfo(url=WEBAPP_URL))])
     return Screen(with_notice(notice, lines), markup(rows))
 
 

@@ -96,3 +96,98 @@ async def test_main_menu_has_app_button_only_with_url(env) -> None:
         assert "📱 Открыть приложение" in c.labels
     finally:
         screens.set_webapp_url(None)
+
+
+# ---------------------------------------------------------------- всё управление в приложении
+
+
+async def test_app_does_everything_from_registration(env) -> None:
+    await env.repo.ensure_user(777, "Аня", "anya")
+    app = make_app(env.repo, TOKEN)
+    auth = {"Authorization": "tma " + init_data()}
+    async with TestClient(TestServer(app)) as http:
+
+        async def do(op: str, expect: int = 200, **body):
+            resp = await http.post("/api/do", headers=auth, json={"op": op, **body})
+            data = await resp.json()
+            assert resp.status == expect, data
+            return data
+
+        state = (await do("semester", course=2, term=1))["state"]
+        assert state["onboarded"] is False and state["semester"] == "2 курс · 1 семестр"
+        assert "Сначала" in (await do("onboard_done", 400))["error"]
+        res = await do("subjects_add", text="Высшая математика (Матан), Физика, Английский язык", control="exam", okr=1)
+        math, physics, english = (s["id"] for s in res["state"]["subjects"])
+        assert res["state"]["subjects"][1]["control_code"] == "exam"
+        await do("subject_set", id=english, okr_count=0, control="none", hours=36)
+        await do("subject_set", id=physics, project=True, hours=54, lab_hours=16)
+        res = await do("week", text="Пн: матан, физ лр\nСр: -, матан, англ, ф Шахматы")
+        assert (
+            "Пн, Ср" in res["notice"]
+            and res["state"]["plan"]["days"][2]["text"] == "2. Матан, 3. Английский язык, 4. ф Шахматы"
+        )
+        await do("dates", which="session", text="22.12–14.01")
+        res = await do("onboard_done")
+        assert res["state"]["onboarded"] is True
+
+        res = await do("grades_add", id=physics, values=[9, 8])
+        assert len(res["ids"]) == 2
+        await do("okr", id=physics, slot=1, value=7)
+        await do("exam", id=physics, value=8)
+        await do("project", id=physics, value=9)
+        await do("works_add", id=physics, kind="lab", count=3)
+        res = await do("works_add", id=physics, kind="prac", count=1)
+        phys = next(s for s in res["state"]["subjects"] if s["id"] == physics)
+        assert [w["kind"] for w in phys["work_list"]] == ["lab", "lab", "lab", "prac"]
+        wid = phys["work_list"][0]["id"]
+        await do("work_status", wid=wid, status="passed")
+        res = await do("work_grade", wid=wid, value=10)
+        phys = next(s for s in res["state"]["subjects"] if s["id"] == physics)
+        assert phys["works"]["done"] == 1 and phys["work_list"][0]["grade"] == 10
+        assert phys["okr"] == [{"slot": 1, "v": 7}] and phys["exam_grade"] == 8 and phys["project_grade"] == 9
+        assert "от 1 до 10" in (await do("grades_add", 400, id=physics, values=[11]))["error"]
+
+        res = await do("change", date="2026-11-12", text="1. физ, 2. англ")
+        thursday = next(d for d in res["state"]["week"] if d["date"] == "2026-11-12")
+        assert [s["name"] for s in thursday["slots"]] == ["Физика", "Английский язык"]
+        await do("change", date="2026-11-12", mode="clear")
+        await do("parity", parity=2)
+        await do("subgroup", value=1)
+        await do("bells", text="8:00-9:30, 9:40-11:10")
+        res = await do("settings", remind_every=3, remind_time="19:30", tz="Europe/Moscow", calc_mode="mean")
+        st = res["state"]["settings"]
+        assert (st["remind_every"], st["remind_time"], st["tz"], st["calc_mode"]) == (
+            3,
+            "19:30",
+            "Europe/Moscow",
+            "mean",
+        )
+        assert "выше 5" in (await do("settings", 400, scale=5))["error"]
+
+        res = await do("practice_add", kind="tech", text="Технологическая практика 15.12–28.12")
+        practice = next(s for s in res["state"]["subjects"] if s["practice"])
+        await do("practice_set", id=practice["id"], mark=8)
+
+        await do("subject_delete", id=math)
+        res = await do("archive")
+        assert res["state"]["subjects"] == [] and res["state"]["archive"][0]["count"] == 3
+        res = await do("copy_subjects", **{"from": res["state"]["archive"][0]["id"]})
+        assert [s["name"] for s in res["state"]["subjects"]] == ["Физика", "Английский язык"]
+        assert (await do("nope", 400))["error"] == "Неизвестное действие"
+
+
+async def test_chat_is_only_a_door_to_the_app(env) -> None:
+    from bot import screens
+
+    c: Client = env.client
+    await onboard(c)
+    screens.set_webapp_url("https://grades.example.org")
+    try:
+        await c.send("/start")
+        assert c.labels == ["📱 Открыть приложение"] and "в приложении" in c.text
+        await c.send("физ 9 9")  # раньше это были оценки — теперь просто кнопка приложения
+        assert c.labels == ["📱 Открыть приложение"]
+        views = await env.repo.views(await env.repo.get_user(777))
+        assert not any(v.grades for v in views)
+    finally:
+        screens.set_webapp_url(None)

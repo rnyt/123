@@ -118,6 +118,57 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .skel { height: 74px; border-radius: var(--r); margin-bottom: 10px; background: linear-gradient(90deg, var(--card) 30%, color-mix(in srgb, var(--card) 80%, var(--hint)) 50%, var(--card) 70%); background-size: 300% 100%; animation: sh 1.2s infinite linear; }
 @keyframes sh { to { background-position: -150% 0; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* формы и списки */
+.field { display: block; margin: 10px 0; }
+.field > span { display: block; font-size: 13px; color: var(--hint); margin: 0 4px 6px; }
+input[type=text], input[type=number], textarea, select { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1.5px solid transparent; border-radius: 14px; padding: 12px 14px; outline: none; transition: border-color .2s; -webkit-appearance: none; appearance: none; }
+textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
+input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+.seg { display: flex; gap: 4px; background: var(--bg); border-radius: 14px; padding: 4px; }
+.seg button { flex: 1; padding: 9px 4px; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--hint); }
+.seg button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+.list { background: var(--card); border-radius: var(--r); overflow: hidden; margin-bottom: 10px; }
+.item { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-bottom: 1px solid var(--sep); width: 100%; text-align: left; min-height: 50px; }
+.item:last-child { border-bottom: 0; }
+.item .grow { flex: 1; min-width: 0; }
+.item .val { color: var(--hint); font-size: 14px; text-align: right; }
+.item .chev { color: var(--hint); font-size: 18px; }
+.item.danger { color: var(--danger); }
+.toggle { width: 46px; height: 28px; border-radius: 14px; background: var(--sep); position: relative; flex: none; transition: .2s; }
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: .2s; }
+.toggle.on { background: var(--good); }
+.toggle.on::after { left: 21px; }
+.stepper { display: flex; align-items: center; gap: 10px; }
+.stepper button { width: 34px; height: 34px; border-radius: 10px; background: var(--soft); color: var(--accent); font-size: 18px; font-weight: 700; }
+.stepper b { min-width: 18px; text-align: center; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 20px; background: var(--soft); color: var(--accent); font-weight: 600; font-size: 13px; }
+.pill.ghost { background: var(--bg); color: var(--text); }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.help { font-size: 13px; color: var(--hint); line-height: 1.5; margin: 6px 4px; }
+.help code, .help b { color: var(--text); }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: var(--soft); padding: 1px 5px; border-radius: 6px; }
+.slots { display: flex; gap: 8px; flex-wrap: wrap; }
+.slot { min-width: 64px; padding: 8px 10px; border-radius: 14px; background: var(--bg); text-align: center; }
+.slot b { display: block; font-size: 20px; }
+.slot span { font-size: 11px; color: var(--hint); }
+.work { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--sep); }
+.work:last-child { border-bottom: 0; }
+.work .st { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--bg); font-size: 16px; flex: none; }
+.work .x { color: var(--hint); font-size: 18px; padding: 4px 8px; }
+.steps { display: flex; gap: 5px; margin: 4px 0 16px; }
+.steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--sep); }
+.steps i.on { background: var(--accent); }
+.onb h2 { font-size: 24px; margin: 8px 0 6px; letter-spacing: -.3px; }
+.big { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+.big button { height: 64px; border-radius: 16px; background: var(--card); font-size: 22px; font-weight: 800; }
+.big button.on { background: var(--accent); color: var(--accent-text); }
+.bottom { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(12px + var(--safe-b)); background: linear-gradient(transparent, var(--bg) 30%); z-index: 6; display: flex; gap: 8px; }
+.mini { font-size: 12px; padding: 3px 8px; border-radius: 8px; background: var(--bg); color: var(--hint); font-weight: 600; }
+.sheet h3 { margin: 18px 4px 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .4px; color: var(--head); }
+.sheet .card { background: var(--bg); }
+.chip[data-g] { cursor: pointer; }
+.tabs.four button { font-size: 13px; }
 </style>
 </head>
 <body>
@@ -132,13 +183,18 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 <script>
 "use strict";
 const tg = window.Telegram && Telegram.WebApp;
-const S = { data: null, tab: localGet("tab") || "home", day: null, sheet: null, picked: [], undo: null };
+const S = { data: null, tab: lsGet("tab") || "home", day: null, sheet: null, picked: [], undo: null, onb: null, busy: false };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmt = (x) => x == null ? "—" : Number(x).toFixed(2).replace(".", ",");
-function localGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-function localSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-function haptic(kind) { try { kind === "ok" ? tg.HapticFeedback.notificationOccurred("success") : tg.HapticFeedback.impactOccurred(kind || "light"); } catch (e) {} }
+const val = (id) => ($(id) ? $(id).value.trim() : "");
+const CONTROLS = [["none", "Без экзамена"], ["exam", "Экзамен"], ["diff", "Диф. зачёт"], ["credit", "Зачёт"]];
+const PRACTICE = [["study", "Учебная"], ["tech", "Технологическая"], ["pre", "Преддипломная"], ["other", "Другая"]];
+const REMIND = [[0, "Выкл"], [1, "Каждый день"], [2, "Раз в 2 дня"], [3, "Раз в неделю"]];
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function haptic(kind) { try { kind === "ok" ? tg.HapticFeedback.notificationOccurred("success") : kind === "err" ? tg.HapticFeedback.notificationOccurred("error") : tg.HapticFeedback.impactOccurred(kind || "light"); } catch (e) {} }
+function subj(id) { return S.data.subjects.find((x) => x.id === id); }
 
 function color(v) {
   const d = S.data; if (!d || v == null) return "var(--hint)";
@@ -146,17 +202,37 @@ function color(v) {
   if (v < d.pass) return "var(--bad)";
   return t >= 0.7 ? "var(--good)" : t >= 0.45 ? "var(--accent)" : "var(--mid)";
 }
+function chip(g, attrs) { return `<span class="chip ${g.okr ? "okr" : ""}" ${attrs || ""} style="${g.okr ? "color:" + color(g.v) : "background:" + color(g.v)}">${g.v}</span>`; }
 
 async function api(path, body) {
-  const init = tg && tg.initData;
   const res = await fetch(path, {
     method: body ? "POST" : "GET",
-    headers: { "Authorization": "tma " + (init || ""), "Content-Type": "application/json" },
+    headers: { "Authorization": "tma " + ((tg && tg.initData) || ""), "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error || "Ошибка " + res.status);
   return json;
+}
+
+/* Выполнить действие на сервере: обновить данные, показать уведомление, перерисовать. */
+async function act(op, payload, opts) {
+  opts = opts || {};
+  if (S.busy) return null;
+  S.busy = true;
+  try {
+    const res = await api("/api/do", Object.assign({ op }, payload || {}));
+    S.data = res.state;
+    haptic("ok");
+    if (opts.close) closeSheet();
+    render();
+    if (S.sheet && !opts.close) drawSheet();
+    if (res.notice && !opts.quiet) toast(res.notice, opts.undo ? res.ids : null);
+    return res;
+  } catch (e) {
+    haptic("err"); toast(e.message);
+    return null;
+  } finally { S.busy = false; }
 }
 
 async function load() {
@@ -169,7 +245,27 @@ async function load() {
   }
 }
 
-/* ---------- экраны ---------- */
+function confirmBox(text, fn) {
+  if (tg && tg.showConfirm) { try { tg.showConfirm(text, (ok) => ok && fn()); return; } catch (e) {} }
+  if (window.confirm(text)) fn();
+}
+
+/* ---------- общие кусочки ---------- */
+
+function seg(items, current, onclick) {
+  return `<div class="seg">${items.map(([v, t]) => `<button class="${String(v) === String(current) ? "on" : ""}" onclick="${onclick.replace("$", JSON.stringify(v).replace(/"/g, "&quot;"))}">${esc(t)}</button>`).join("")}</div>`;
+}
+function toggle(on, onclick) { return `<span class="toggle ${on ? "on" : ""}" onclick="${onclick}"></span>`; }
+function row(title, right, onclick, cls) {
+  return `<button class="item ${cls || ""}" ${onclick ? `onclick="${onclick}"` : ""}><span class="grow">${title}</span>${right != null ? `<span class="val">${right}</span>` : ""}${onclick && right == null ? '<span class="chev">›</span>' : ""}</button>`;
+}
+function pad(onpick, extra) {
+  const d = S.data, nums = [];
+  for (let v = d.user.max; v >= d.user.min; v--) nums.push(v);
+  return `<div class="pad">${nums.map((v) => `<button onclick="${onpick}(${v})" style="color:${color(v)}">${v}</button>`).join("")}${extra || ""}</div>`;
+}
+
+/* ---------- шапка и вкладки ---------- */
 
 function hero(d) {
   const lo = d.user.min, hi = d.user.max;
@@ -199,9 +295,23 @@ function hero(d) {
   </div>`;
 }
 
+function render() {
+  const d = S.data;
+  if (!d) return;
+  if (!d.onboarded) { renderOnboarding(); return; }
+  const tabs = [["home", "Главная"], ["subjects", "Предметы"], ["schedule", "Расписание"], ["more", "Ещё"]];
+  const body = { subjects: subjectsTab, schedule: scheduleTab, more: moreTab }[S.tab] || homeTab;
+  $("app").innerHTML = hero(d) +
+    `<div class="tabs four">${tabs.map(([k, t]) => `<button class="${S.tab === k ? "on" : ""}" onclick="setTab('${k}')">${t}</button>`).join("")}</div>` + body(d);
+  const strip = $("strip");
+  if (strip) { const on = strip.querySelector(".on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" }); }
+}
+function setTab(t) { S.tab = t; lsSet("tab", t); haptic("light"); render(); window.scrollTo({ top: 0 }); }
+
+/* ---------- главная ---------- */
+
 function subjectCard(s, i) {
-  const grades = s.grades.slice(-8).map((g) =>
-    `<span class="chip ${g.okr ? "okr" : ""}" style="${g.okr ? "color:" + color(g.v) : "background:" + color(g.v)}">${g.v}</span>`).join("");
+  const grades = s.grades.slice(-8).map((g) => chip(g)).join("");
   let extra = "";
   if (s.plan && s.plan.hours) {
     const p = Math.min(100, Math.round((s.plan.done / s.plan.hours) * 100));
@@ -210,7 +320,7 @@ function subjectCard(s, i) {
     extra = `<div class="small muted" style="margin-top:4px">${esc(s.plan.dates)} · ${esc(s.plan.phase)}</div>`;
   }
   const mark = s.value && isNaN(+s.value) ? `<span class="small" style="color:${s.value === "зачтено" ? "var(--good)" : "var(--bad)"}">${esc(s.value)}</span>` : (s.mark ?? "—");
-  return `<button class="card subj" style="animation-delay:${i * 30}ms" data-open="${s.id}">
+  return `<button class="card subj" style="animation-delay:${(i || 0) * 30}ms" onclick="openSubject(${s.id})">
     <div class="ico">${esc(s.icon)}</div>
     <div class="mid">
       <div class="name">${esc(s.short || s.name)} ${s.status ? `<span class="small">${esc(s.status)}</span>` : ""}</div>
@@ -230,7 +340,7 @@ function pairsOf(day) {
     <div class="pair ${s.past ? "past" : ""} ${s.status} ${s === firstLive ? "now" : ""}">
       <div class="num">${s.pair}</div>
       <div style="flex:1;min-width:0">
-        <div class="name">${esc(s.name)}${s.kind ? `<span class="tag">${esc(s.kind)}${s.sub ? " · " + s.sub + " подгр." : ""}</span>` : ""}${s.status === "changed" ? '<span class="tag chg">замена</span>' : ""}</div>
+        <div class="name">${esc(s.name)}${s.kind ? `<span class="tag">${esc(s.kind)}${s.sub ? " · " + s.sub + " подгр." : ""}</span>` : ""}${s.status === "changed" ? '<span class="tag chg">замена</span>' : ""}${s.status === "cancelled" ? '<span class="tag chg">отменена</span>' : ""}</div>
         <div class="small muted">${esc(s.time)}</div>
       </div>
     </div>`).join("") + `</div>`;
@@ -242,108 +352,460 @@ function homeTab(d) {
   const top = [...d.subjects].filter((s) => s.mark != null).sort((a, b) => b.mark - a.mark).slice(0, 3);
   return `
     <div class="section">Сегодня${d.parity ? " · " + esc(d.parity) : ""}</div>
-    ${pairsOf(today) || '<div class="card empty"><div>🗓</div>Расписание пока не заполнено — это можно сделать в боте</div>'}
+    ${d.plan.has ? pairsOf(today) : `<button class="card empty" style="width:100%" onclick="setTab('schedule')"><div>🗓</div>Расписание пока не заполнено — нажми, чтобы добавить</button>`}
+    ${d.sem.complete ? `<button class="card subj" onclick="archiveAsk()"><div class="ico">🗂</div><div class="mid"><div class="name">Сессия закрыта</div><div class="small muted">Отправить семестр в архив и начать новый</div></div></button>` : ""}
     ${problems.length ? `<div class="section">Требует внимания</div>` + problems.map((s) => `
-      <button class="card subj" data-open="${s.id}"><div class="ico">${esc(s.icon)}</div>
+      <button class="card subj" onclick="openSubject(${s.id})"><div class="ico">${esc(s.icon)}</div>
       <div class="mid"><div class="name">${esc(s.short || s.name)}</div><div class="warn">${s.problems.map(esc).join("<br>")}</div></div></button>`).join("") : ""}
     ${top.length ? `<div class="section">Лучшие предметы</div>` + top.map(subjectCard).join("") : ""}`;
 }
 
+/* ---------- предметы ---------- */
+
 function subjectsTab(d) {
-  if (!d.subjects.length) return `<div class="card empty"><div>📚</div>Предметов пока нет — добавь их в боте</div>`;
-  return `<div class="section">Предметы · нажми, чтобы поставить оценку</div>` + d.subjects.map(subjectCard).join("");
+  const add = `<div class="row" style="margin-bottom:10px"><button class="btn" onclick="openAddSubjects()">➕ Предметы</button><button class="btn ghost" style="flex:1" onclick="openAddPractice()">🏭 Практика</button></div>`;
+  if (!d.subjects.length) return add + `<div class="card empty"><div>📚</div>Предметов пока нет</div>` +
+    (d.archive.length ? `<div class="row"><button class="btn ghost" style="flex:1" onclick="act('copy_subjects',{from:${d.archive[0].id}})">📋 Перенести предметы из «${esc(d.archive[0].label)}»</button></div>` : "");
+  return add + `<div class="section">Нажми на предмет — оценки, ОКР, работы, экзамен</div>` + d.subjects.map(subjectCard).join("");
 }
 
-function scheduleTab(d) {
-  if (!d.week.length) return `<div class="card empty"><div>🗓</div>Расписание пока не заполнено.<br>Открой в боте «🗓 Расписание».</div>`;
-  const cur = d.week.find((x) => x.date === S.day) || d.week[0];
-  const names = { 1: "числитель (верх)", 2: "знаменатель (низ)" };
-  const strip = d.week.map((x) => {
-    const [wd, dm] = x.label.split(" ");
-    return `<button class="day ${x.date === cur.date ? "on" : ""}" data-day="${x.date}"><span>${esc(wd)}</span><b>${dm.slice(0, 2)}</b><div class="dot ${x.slots.length ? "" : "none"}"></div></button>`;
-  }).join("");
-  return `<div class="section" style="display:flex;justify-content:space-between;align-items:center">
-      <span>${esc(cur.label)}${cur.today ? " · сегодня" : ""}</span>
-      ${d.parity ? `<span class="parity">${cur.parity === 1 ? "⬆️" : "⬇️"} ${names[cur.parity]}</span>` : ""}
+function openAddSubjects() {
+  S.add = S.add || { control: "none", okr: 1, project: false };
+  openSheet(() => {
+    const a = S.add;
+    return `<h2 style="margin:4px 0">Новые предметы</h2>
+    <label class="field"><span>Названия — через запятую или с новой строки. Сокращение в скобках: «Высшая математика (Матан)»</span>
+    <textarea id="newSubj" placeholder="Физика, Химия, История">${esc(a.text || "")}</textarea></label>
+    <div class="field"><span>Итоговый контроль</span>${seg(CONTROLS, a.control, "S.add.control=$;S.add.text=val('newSubj');drawSheet()")}</div>
+    <div class="list">
+      <div class="item"><span class="grow">Сколько ОКР</span><span class="stepper"><button onclick="S.add.okr=Math.max(0,S.add.okr-1);S.add.text=val('newSubj');drawSheet()">−</button><b>${a.okr}</b><button onclick="S.add.okr=Math.min(3,S.add.okr+1);S.add.text=val('newSubj');drawSheet()">+</button></span></div>
+      <div class="item"><span class="grow">Курсовой проект</span>${toggle(a.project, "S.add.project=!S.add.project;S.add.text=val('newSubj');drawSheet()")}</div>
     </div>
-    <div class="strip" id="strip">${strip}</div>
-    <div style="height:10px"></div>${pairsOf(cur)}`;
+    <div class="help">Настройки применятся ко всем предметам из списка — потом у каждого можно поменять.</div>
+    <div class="row" style="margin-top:12px"><button class="btn" onclick="addSubjects()">Добавить</button></div>`;
+  });
+}
+async function addSubjects() {
+  const text = val("newSubj");
+  const res = await act("subjects_add", { text, control: S.add.control, okr: S.add.okr, project: S.add.project }, { close: true });
+  if (res) S.add = null;
 }
 
-function render() {
-  const d = S.data;
-  const tabs = [["home", "Главная"], ["subjects", "Предметы"], ["schedule", "Расписание"]];
-  const body = S.tab === "subjects" ? subjectsTab(d) : S.tab === "schedule" ? scheduleTab(d) : homeTab(d);
-  $("app").innerHTML = hero(d) +
-    `<div class="tabs">${tabs.map(([k, t]) => `<button class="${S.tab === k ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</div>` + body;
-  const strip = $("strip");
-  if (strip) { const on = strip.querySelector(".on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" }); }
+function openAddPractice() {
+  S.prac = S.prac || { kind: "tech" };
+  openSheet(() => `<h2 style="margin:4px 0">🏭 Практика</h2>
+    <div class="help">В дни практики пар по расписанию нет. Практика станет отдельным предметом: оценки и отметка руководителя.</div>
+    <div class="field"><span>Вид</span>${seg(PRACTICE, S.prac.kind, "S.prac.kind=$;drawSheet()")}</div>
+    <label class="field"><span>Даты (и название, если нужно)</span><input type="text" id="pracText" placeholder="02.03–28.03 или Практика по программированию 02.03–28.03"></label>
+    <div class="row"><button class="btn" onclick="act('practice_add',{kind:S.prac.kind,text:val('pracText')},{close:true})">Добавить</button></div>`);
 }
 
-/* ---------- лист предмета ---------- */
+/* ---------- карточка предмета ---------- */
 
-function openSheet(id) {
-  const s = S.data.subjects.find((x) => x.id === id);
-  if (!s) return;
-  S.sheet = id; S.picked = [];
-  drawSheet();
-  document.body.classList.add("open");
-  haptic("light");
-  if (tg && tg.BackButton) tg.BackButton.show();
-}
+function openSubject(id) { S.picked = []; S.subj = id; S.subjEdit = false; openSheet(subjectSheet); }
 
-function drawSheet() {
-  const s = S.data.subjects.find((x) => x.id === S.sheet);
-  const d = S.data;
-  const nums = []; for (let v = d.user.max; v >= d.user.min; v--) nums.push(v);
+function subjectSheet() {
+  const s = subj(S.subj);
+  if (!s) return `<div class="empty">Предмет удалён</div>`;
   const rows = [
     ["Средний", fmt(s.avg)], ["Отметка", s.value ?? "—"], ["Контроль", s.control],
-    s.works.total ? ["Работы", `${s.works.done} из ${s.works.total}`] : null,
     s.plan && s.plan.hours ? ["Часы", `${s.plan.done} из ${s.plan.hours}`] : null,
     s.plan && s.plan.lab ? ["ЛР и ПР", `~${s.plan.lab[0]}${s.plan.lab[1] ? " из " + s.plan.lab[1] : ""} ч`] : null,
     s.final ? ["Итог", s.final] : null,
   ].filter(Boolean);
-  $("sheet").innerHTML = `<div class="grip"></div><div class="detail">
+  let html = `<div class="detail">
     <div class="subj"><div class="ico">${esc(s.icon)}</div><div class="mid"><h2>${esc(s.name)}</h2>
-    <div class="chips">${s.grades.map((g) => `<span class="chip ${g.okr ? "okr" : ""}" style="${g.okr ? "color:" + color(g.v) : "background:" + color(g.v)}">${g.v}</span>`).join("") || '<span class="small muted">оценок пока нет</span>'}</div></div></div>
-    <div class="card" style="background:var(--bg);margin-top:12px">${rows.map(([k, v]) => `<div class="kv"><span class="muted">${k}</span><b>${esc(v)}</b></div>`).join("")}</div>
-    ${s.problems.length ? `<div class="warn">${s.problems.map(esc).join("<br>")}</div>` : ""}
-    ${s.practice ? '<div class="small muted" style="margin:12px 0">Отметку за практику ставь в боте — там выбор «отметка / зачёт».</div>' : `
-    <div class="section" style="margin-left:0">Новые оценки</div>
+    <div class="chips">${s.grades.map((g) => chip(g, `onclick="gradeMenu(${g.id},${g.v},${g.okr || 0})"`)).join("") || '<span class="small muted">оценок пока нет</span>'}</div></div></div>
+    <div class="card" style="margin-top:12px">${rows.map(([k, v]) => `<div class="kv"><span class="muted">${k}</span><b>${esc(v)}</b></div>`).join("")}</div>
+    ${s.formula ? `<div class="help">${esc(s.formula)}</div>` : ""}
+    ${s.goal ? `<div class="help">🎯 ${esc(s.goal)}</div>` : ""}
+    ${s.problems.length ? `<div class="warn">${s.problems.map(esc).join("<br>")}</div>` : ""}`;
+  if (s.practice) html += practiceBlock(s);
+  html += `<h3>Новые оценки</h3>
     <div class="picked" id="picked"></div>
-    <div class="pad">${nums.map((v) => `<button data-pick="${v}" style="color:${color(v)}">${v}</button>`).join("")}</div>
-    <div class="row"><button class="btn ghost" data-clear>⌫</button><button class="btn" id="save" data-save disabled>Сохранить</button></div>`}
-  </div>`;
-  drawPicked();
+    ${pad("pick")}
+    <div class="row"><button class="btn ghost" onclick="S.picked.pop();drawPicked()">⌫</button><button class="btn" id="save" onclick="saveGrades()" disabled>Сохранить</button></div>
+    <div class="help">Нажми на оценку вверху, чтобы удалить её.</div>`;
+  if (!s.practice) {
+    if (s.okr.length) html += `<h3>ОКР</h3><div class="slots">${s.okr.map((o) => `<button class="slot" onclick="okrPick(${o.slot})"><b style="color:${color(o.v)}">${o.v ?? "—"}</b><span>ОКР ${s.okr.length > 1 ? o.slot : ""}</span></button>`).join("")}</div>`;
+    html += sessionBlock(s);
+    html += worksBlock(s);
+  }
+  html += settingsBlock(s) + `</div>`;
+  return html;
 }
 
+function gradeMenu(gid, v, okr) {
+  confirmBox(`Удалить оценку ${v}${okr ? " (ОКР)" : ""}?`, () => act("grades_delete", { ids: [gid] }));
+}
+function pick(v) { if (S.picked.length < 20) S.picked.push(v); haptic("light"); drawPicked(); }
 function drawPicked() {
   const p = $("picked"); if (!p) return;
   p.innerHTML = S.picked.length ? S.picked.map((v) => `<span class="chip" style="background:${color(v)}">${v}</span>`).join("") : '<span class="small muted">нажимай цифры — можно несколько подряд</span>';
   const b = $("save"); if (b) { b.disabled = !S.picked.length; b.textContent = S.picked.length ? `Сохранить ${S.picked.length}` : "Сохранить"; }
 }
+async function saveGrades() {
+  const values = S.picked.slice();
+  if (!values.length) return;
+  S.picked = [];
+  await act("grades_add", { id: S.subj, values }, { undo: true });
+}
 
+function valuePicker(title, onpick, extra) {
+  openSheet(() => `<h2 style="margin:4px 0">${esc(title)}</h2>${pad(onpick, "")}${extra || ""}<div class="row"><button class="btn ghost" style="flex:1" onclick="openSubject(S.subj)">Назад</button></div>`);
+}
+function okrPick(slot) {
+  S.slot = slot;
+  valuePicker(`ОКР ${slot}`, "okrSet", `<div class="row" style="margin-bottom:8px"><button class="btn ghost" style="flex:1" onclick="okrSet(null)">Убрать отметку</button></div>`);
+}
+async function okrSet(v) { if (await act("okr", { id: S.subj, slot: S.slot, value: v })) openSubject(S.subj); }
+
+function sessionBlock(s) {
+  let h = "";
+  if (s.control_code === "exam" || s.control_code === "diff") {
+    const name = s.control_code === "exam" ? "Экзамен" : "Диф. зачёт";
+    h += `<h3>${name}</h3><div class="list">${row(name, s.exam_grade ?? "нет отметки", "examPick()")}</div>`;
+    if (s.can_exempt) h += `<button class="pill" onclick="act('exam',{id:S.subj,value:'auto'})">🎉 Автомат (${s.semester_grade})</button>`;
+  } else if (s.control_code === "credit") {
+    h += `<h3>Зачёт</h3>${seg([[true, "Зачтено"], [false, "Не зачтено"], [null, "Нет"]], s.credit, "act('credit',{id:S.subj,value:$})")}`;
+  }
+  if (s.project) h += `<h3>Курсовой проект</h3><div class="list">${row("Отметка за защиту", s.project_grade ?? "нет", "projectPick()")}</div>`;
+  return h;
+}
+function examPick() { valuePicker("Отметка за экзамен", "examSet", `<div class="row" style="margin-bottom:8px"><button class="btn ghost" style="flex:1" onclick="examSet(null)">Убрать</button></div>`); }
+async function examSet(v) { if (await act("exam", { id: S.subj, value: v })) openSubject(S.subj); }
+function projectPick() { valuePicker("Курсовой проект", "projectSet", `<div class="row" style="margin-bottom:8px"><button class="btn ghost" style="flex:1" onclick="projectSet(null)">Убрать</button></div>`); }
+async function projectSet(v) { if (await act("project", { id: S.subj, value: v })) openSubject(S.subj); }
+
+const WORK_ST = { pending: ["⏳", "passed"], passed: ["✅", "failed"], failed: ["❌", "pending"] };
+function worksBlock(s) {
+  const list = s.work_list.map((w) => {
+    const st = w.passed ? "passed" : w.failed ? "failed" : "pending";
+    const name = (w.kind === "lab" ? "ЛР" : "ПР") + " " + w.num + (w.title ? " · " + esc(w.title) : "");
+    return `<div class="work"><button class="st" onclick="act('work_status',{wid:${w.id},status:'${WORK_ST[st][1]}'})">${WORK_ST[st][0]}</button>
+      <span class="grow" style="flex:1">${name}${w.grade != null ? ` <span class="chip" style="display:inline-grid;background:${color(w.grade)}">${w.grade}</span>` : ""}</span>
+      <button class="mini" onclick="workGradePick(${w.id})">оценка</button>
+      <button class="x" onclick="confirmBox('Удалить ${name.replace(/'/g, "")}?',()=>act('work_delete',{wid:${w.id}}))">✕</button></div>`;
+  }).join("");
+  return `<h3>Лабораторные и практические${s.works.total ? ` · зачтено ${s.works.done} из ${s.works.total}` : ""}</h3>
+    ${list ? `<div class="card">${list}</div>` : ""}
+    <div class="pills"><button class="pill" onclick="act('works_add',{id:S.subj,kind:'lab',count:1},{quiet:true})">+ ЛР</button><button class="pill" onclick="act('works_add',{id:S.subj,kind:'prac',count:1},{quiet:true})">+ ПР</button><button class="pill ghost" onclick="worksMany()">+ несколько</button></div>
+    ${list ? '<div class="help">Нажми на значок: ⏳ не сдавал → ✅ зачтено → ❌ не зачтено.</div>' : ""}`;
+}
+function worksMany() {
+  openSheet(() => `<h2 style="margin:4px 0">Добавить работы</h2>
+    <div class="field"><span>Вид</span>${seg([["lab", "Лабораторные"], ["prac", "Практические"]], S.wkind || "lab", "S.wkind=$;drawSheet()")}</div>
+    <label class="field"><span>Сколько</span><input type="number" id="wcount" value="5" min="1" max="30" inputmode="numeric"></label>
+    <div class="row"><button class="btn ghost" style="flex:.6" onclick="openSubject(S.subj)">Назад</button><button class="btn" onclick="worksManySave()">Добавить</button></div>`);
+}
+async function worksManySave() { if (await act("works_add", { id: S.subj, kind: S.wkind || "lab", count: +val("wcount") || 1 })) openSubject(S.subj); }
+function workGradePick(wid) { S.wid = wid; valuePicker("Оценка за работу", "workGradeSet", `<div class="row" style="margin-bottom:8px"><button class="btn ghost" style="flex:1" onclick="workGradeSet(null)">Убрать оценку</button></div>`); }
+async function workGradeSet(v) { if (await act("work_grade", { wid: S.wid, value: v })) openSubject(S.subj); }
+
+function practiceBlock(s) {
+  const byCredit = s.practice_mode === "credit";
+  let h = `<h3>Практика</h3><div class="list">${row("Даты", esc(s.plan ? s.plan.dates : ""), "practiceDates()")}</div>
+    <div class="field"><span>Как оценивается</span>${seg([["mark", "Отметкой"], ["credit", "Зачёт"]], s.practice_mode, "act('practice_set',{id:S.subj,mode:$})")}</div>`;
+  if (byCredit) h += seg([[true, "Зачтено"], [false, "Не зачтено"], [null, "Нет"]], s.credit, "act('practice_set',{id:S.subj,credit:$})");
+  else h += `<div class="list">${row("Отметка руководителя", s.practice_grade ?? "нет", "practiceMark()")}</div>`;
+  return h;
+}
+function practiceDates() {
+  openSheet(() => `<h2 style="margin:4px 0">Даты практики</h2><label class="field"><span>С какого по какое</span><input type="text" id="pdates" placeholder="02.03–28.03"></label>
+    <div class="row"><button class="btn ghost" style="flex:.6" onclick="openSubject(S.subj)">Назад</button><button class="btn" onclick="act('practice_set',{id:S.subj,dates:val('pdates')}).then((r)=>r&&openSubject(S.subj))">Сохранить</button></div>`);
+}
+function practiceMark() { valuePicker("Отметка за практику", "practiceMarkSet", `<div class="row" style="margin-bottom:8px"><button class="btn ghost" style="flex:1" onclick="practiceMarkSet(null)">Убрать</button></div>`); }
+async function practiceMarkSet(v) { if (await act("practice_set", { id: S.subj, mark: v })) openSubject(S.subj); }
+
+function settingsBlock(s) {
+  if (!S.subjEdit) return `<div class="list" style="margin-top:16px">${row("⚙️ Настройки предмета", null, "S.subjEdit=true;drawSheet()")}</div>`;
+  const okr = s.okr.length;
+  let h = `<h3>Настройки предмета</h3>
+    <label class="field"><span>Название</span><input type="text" id="sName" value="${esc(s.name)}"></label>
+    <label class="field"><span>Сокращение (необязательно)</span><input type="text" id="sShort" value="${esc(s.short || "")}" placeholder="Матан"></label>
+    <div class="row" style="margin-bottom:10px"><button class="btn ghost" style="flex:1" onclick="act('subject_set',{id:S.subj,name:val('sName'),short:val('sShort')})">Сохранить название</button></div>`;
+  if (!s.practice) {
+    h += `<div class="field"><span>Итоговый контроль</span>${seg(CONTROLS, s.control_code, "act('subject_set',{id:S.subj,control:$},{quiet:true})")}</div>
+    <div class="list">
+      <div class="item"><span class="grow">Сколько ОКР</span><span class="stepper"><button onclick="act('subject_set',{id:S.subj,okr_count:${Math.max(0, okr - 1)}},{quiet:true})">−</button><b>${okr}</b><button onclick="act('subject_set',{id:S.subj,okr_count:${Math.min(3, okr + 1)}},{quiet:true})">+</button></span></div>
+      <div class="item"><span class="grow">Курсовой проект</span>${toggle(s.project, `act('subject_set',{id:S.subj,project:${!s.project}},{quiet:true})`)}</div>
+      <div class="item"><span class="grow">Общеобразовательный<div class="small muted">отметка — простое среднее всех оценок</div></span>${toggle(s.general, `act('subject_set',{id:S.subj,general:${!s.general}},{quiet:true})`)}</div>
+    </div>
+    <div class="row"><label class="field" style="flex:1;margin:0"><span>Часов по плану</span><input type="number" id="sHours" value="${s.hours ?? ""}" inputmode="numeric" placeholder="72"></label>
+    <label class="field" style="flex:1;margin:0"><span>Из них ЛР и ПР</span><input type="number" id="sLab" value="${s.lab_hours ?? ""}" inputmode="numeric" placeholder="16"></label></div>
+    <div class="row" style="margin:10px 0"><button class="btn ghost" style="flex:1" onclick="act('subject_set',{id:S.subj,hours:+val('sHours')||null,lab_hours:+val('sLab')||null})">Сохранить часы</button></div>`;
+  }
+  h += `<div class="list">${row("⬆️ Выше в списке", null, "act('subject_move',{id:S.subj,delta:-1},{quiet:true})")}${row("⬇️ Ниже в списке", null, "act('subject_move',{id:S.subj,delta:1},{quiet:true})")}
+    ${row("🗑 Удалить предмет", null, `confirmBox('Удалить предмет вместе с оценками?',()=>act('subject_delete',{id:S.subj},{close:true}))`, "danger")}</div>`;
+  return h;
+}
+
+/* ---------- расписание ---------- */
+
+function scheduleTab(d) {
+  const p = d.plan;
+  if (!p.has) return `<div class="card empty"><div>🗓</div>Расписание пока пустое.<br>Напиши его один раз — дальше пары, замены и часы посчитаются сами.</div>
+    <div class="row"><button class="btn" onclick="openWeekEdit()">✏️ Заполнить расписание</button></div>` + scheduleSettings(d);
+  const cur = d.week.find((x) => x.date === S.day) || d.week[0];
+  const names = { 1: "числитель (верх)", 2: "знаменатель (низ)" };
+  const strip = d.week.map((x) => {
+    const [wd, dm] = x.label.split(" ");
+    return `<button class="day ${x.date === cur.date ? "on" : ""}" onclick="S.day='${x.date}';haptic();render()"><span>${esc(wd)}</span><b>${dm.slice(0, 2)}</b><div class="dot ${x.slots.length ? "" : "none"}"></div></button>`;
+  }).join("");
+  const wd = (new Date(cur.date + "T12:00:00").getDay() + 6) % 7;
+  return `<div class="section" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <span>${esc(cur.label)}${cur.today ? " · сегодня" : ""}</span>
+      ${p.parity_used ? `<span class="parity">${cur.parity === 1 ? "⬆️" : "⬇️"} ${names[cur.parity]}</span>` : ""}
+    </div>
+    <div class="strip" id="strip">${strip}</div>
+    <div style="height:10px"></div>${pairsOf(cur)}
+    <div class="pills"><button class="pill" onclick="openChange('${cur.date}')">🔁 Замены на ${esc(cur.label)}</button><button class="pill ghost" onclick="openDayEdit(${wd})">✏️ ${esc(d.plan.days[wd].name)} по расписанию</button></div>
+    ${p.parity_used ? `<div class="help">Неделя определилась неверно? Эта неделя —</div><div class="pills"><button class="pill ghost" onclick="act('parity',{parity:1,date:'${cur.date}'})">⬆️ числитель</button><button class="pill ghost" onclick="act('parity',{parity:2,date:'${cur.date}'})">⬇️ знаменатель</button></div>` : ""}
+    ${scheduleSettings(d)}`;
+}
+
+function scheduleSettings(d) {
+  const sub = d.settings.subgroup;
+  return `<div class="section">Настройки расписания</div>
+    <div class="list">
+      ${row("✏️ Вся неделя текстом", null, "openWeekEdit()")}
+      ${row("⏱ Часы предметов", null, "openHours()")}
+      ${row("🔔 Время пар", d.plan.custom_bells ? "своё" : "стандартное", "openBells()")}
+      ${row("📅 Начало занятий", esc(d.sem.study_start || "—"), "openStart()")}
+    </div>
+    <div class="field"><span>👥 Моя подгруппа на лабораторных</span>${seg([[0, "Не делимся"], [1, "1-я"], [2, "2-я"]], sub, "act('subgroup',{value:$})")}</div>`;
+}
+
+const FORMAT_HELP = `<div class="help">• пары по порядку через запятую, <code>-</code> — окно<br>
+• <code>Физика/ТОЭ</code> — числитель / знаменатель, <code>-/ТОЭ</code> — только по знаменателю<br>
+• номер пары: <code>3 Физика</code><br>
+• <code>Физика лр</code> — лабораторная, <code>лр2</code> — у 2-й подгруппы, <code>ОАиП пр</code> — практическая<br>
+• <code>ф Робототехника</code> — факультатив (без оценок)<br>
+• названия можно сокращать</div>`;
+
+function weekText(d) { return d.plan.days.filter((x) => x.text || x.wd < 6).map((x) => `${x.name}: ${x.text || "-"}`).join("\n"); }
+function openWeekEdit() {
+  openSheet(() => `<h2 style="margin:4px 0">Расписание на неделю</h2>
+    <label class="field"><span>Каждый день с новой строки</span><textarea id="weekText" style="min-height:200px" placeholder="Пн: Матан, Физика/Химия&#10;Вт: -, История, Физика лр">${esc(weekText(S.data))}</textarea></label>
+    ${FORMAT_HELP}
+    <div class="row"><button class="btn" onclick="act('week',{text:val('weekText')},{close:true})">Сохранить</button></div>`);
+}
+function openDayEdit(wd) {
+  const day = S.data.plan.days[wd];
+  openSheet(() => `<h2 style="margin:4px 0">${esc(day.name)} — по расписанию</h2>
+    <label class="field"><span>Пары по порядку</span><textarea id="dayText" placeholder="Матан, Физика, -, Химия лр">${esc(day.text)}</textarea></label>
+    ${FORMAT_HELP}
+    <div class="row"><button class="btn ghost" style="flex:.6" onclick="act('day',{weekday:${wd},text:''},{close:true})">Пар нет</button><button class="btn" onclick="act('day',{weekday:${wd},text:val('dayText')},{close:true})">Сохранить</button></div>`);
+}
+function openChange(date) {
+  const day = S.data.week.find((x) => x.date === date);
+  const cur = day ? day.slots.filter((s) => s.status !== "cancelled").map((s) => `${s.pair}. ${s.name.replace(" ✨", "")}`).join(", ") : "";
+  openSheet(() => `<h2 style="margin:4px 0">🔁 Замены · ${esc(day ? day.label : date)}</h2>
+    <div class="help">Напиши пары этого дня — как они будут на самом деле. Остальные дни не меняются.</div>
+    <label class="field"><span>Пары</span><textarea id="chgText" placeholder="1. Матан, 2. Физика">${esc(cur)}</textarea></label>
+    <div class="row"><button class="btn" onclick="act('change',{date:'${date}',text:val('chgText')},{close:true})">Сохранить замены</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn ghost" style="flex:1" onclick="act('change',{date:'${date}',mode:'none'},{close:true})">✖️ Пар не будет</button><button class="btn ghost" style="flex:1" onclick="act('change',{date:'${date}',mode:'clear'},{close:true})">↩️ Как по расписанию</button></div>`);
+}
+function openHours() {
+  const list = S.data.subjects.filter((s) => !s.practice);
+  openSheet(() => `<h2 style="margin:4px 0">⏱ Часы по учебному плану</h2>
+    <div class="help">Пара — 2 часа. Если в плане отдельно часы на ЛР и ПР — впиши во второе поле.</div>
+    ${list.map((s) => `<div class="row" style="align-items:center;margin:8px 0"><span style="flex:1.4;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.short || s.name)}</span>
+      <input type="number" id="h${s.id}" value="${s.hours ?? ""}" placeholder="всего" inputmode="numeric" style="flex:1">
+      <input type="number" id="l${s.id}" value="${s.lab_hours ?? ""}" placeholder="ЛР/ПР" inputmode="numeric" style="flex:1"></div>`).join("")}
+    <div class="row" style="margin-top:12px"><button class="btn" onclick="saveHours()">Сохранить</button></div>`);
+}
+async function saveHours() {
+  const list = S.data.subjects.filter((s) => !s.practice);
+  for (const s of list) {
+    const h = +val("h" + s.id) || null, l = +val("l" + s.id) || null;
+    if (h !== (s.hours ?? null) || l !== (s.lab_hours ?? null)) await act("subject_set", { id: s.id, hours: h, lab_hours: l }, { quiet: true });
+  }
+  closeSheet(); toast("⏱ Часы сохранены");
+}
+function openBells() {
+  openSheet(() => `<h2 style="margin:4px 0">🔔 Время пар</h2>
+    <label class="field"><span>Пары по порядку через запятую</span><textarea id="bells" style="min-height:90px">${esc(S.data.plan.bells)}</textarea></label>
+    <div class="row"><button class="btn ghost" style="flex:.7" onclick="act('bells',{text:''},{close:true})">Стандартное</button><button class="btn" onclick="act('bells',{text:val('bells')},{close:true})">Сохранить</button></div>`);
+}
+function openStart() {
+  openSheet(() => `<h2 style="margin:4px 0">📅 Начало занятий</h2>
+    <div class="help">От этой даты считаются недели (числитель/знаменатель) и прошедшие пары.</div>
+    <label class="field"><span>Дата</span><input type="text" id="start" placeholder="01.09" value="${esc(S.data.sem.study_start || "")}"></label>
+    <div class="row"><button class="btn ghost" style="flex:.7" onclick="act('study_start',{text:''},{close:true})">По умолчанию</button><button class="btn" onclick="act('study_start',{text:val('start')},{close:true})">Сохранить</button></div>`);
+}
+
+/* ---------- ещё: семестр, настройки, архив ---------- */
+
+function moreTab(d) {
+  const st = d.settings;
+  const tz = d.tz_choices.find((x) => x.tz === st.tz);
+  return `<div class="section">Семестр</div>
+    <div class="list">
+      ${row("🎓 Курс и семестр", esc(d.semester), "openSemester()")}
+      ${row("📝 Сессия", esc(d.sem.session || "не указана"), "openDates('session')")}
+      ${row("🏖 Каникулы", esc(d.sem.holidays || "не указаны"), "openDates('holidays')")}
+    </div>
+    <div class="section">Как считать</div>
+    <div class="field"><span>Отметка за семестр</span>${seg([["sso", "По правилам ССО"], ["mean", "Простое среднее"]], st.calc_mode, "act('settings',{calc_mode:$})")}</div>
+    <div class="field"><span>Итог с экзаменом</span>${seg([["avg", "(семестр + экзамен) / 2"], ["exam", "Только экзамен"]], st.final_mode, "act('settings',{final_mode:$})")}</div>
+    <div class="field"><span>Шкала</span>${seg([[10, "10-балльная"], [5, "5-балльная"]], st.scale, "act('settings',{scale:$})")}</div>
+    <div class="list"><div class="item"><span class="grow">Сдано от</span><span class="stepper"><button onclick="act('settings',{pass_mark:${Math.max(1, st.pass_mark - 1)}},{quiet:true})">−</button><b>${st.pass_mark}</b><button onclick="act('settings',{pass_mark:${Math.min(st.scale, st.pass_mark + 1)}},{quiet:true})">+</button></span></div></div>
+    <div class="section">Напоминания в чате</div>
+    <div class="field">${seg(REMIND, st.remind_every, "act('settings',{remind_every:$})")}</div>
+    <div class="list">
+      ${row("🕗 Время", esc(st.remind_time), "openRemindTime()")}
+      <div class="item"><span class="grow">Не беспокоить по воскресеньям</span>${toggle(st.skip_sunday, `act('settings',{skip_sunday:${!st.skip_sunday}},{quiet:true})`)}</div>
+      <div class="item"><span class="grow">Про незачтённые работы</span>${toggle(st.works_reminders, `act('settings',{works_reminders:${!st.works_reminders}},{quiet:true})`)}</div>
+      ${row("🌍 Часовой пояс", esc(tz ? tz.label : st.tz), "openTz()")}
+    </div>
+    <div class="section">Архив</div>
+    <div class="list">
+      ${d.archive.map((a) => row(`🗂 ${esc(a.label)}`, `${a.avg != null ? fmt(a.avg) : "—"} · ${a.count} пр.`, null)).join("")}
+      ${row("📦 Отправить семестр в архив и начать новый", null, "archiveAsk()")}
+      ${!d.subjects.length && d.archive.length ? row("📋 Перенести предметы из прошлого семестра", null, `act('copy_subjects',{from:${d.archive[0].id}})`) : ""}
+    </div>
+    <div class="section">Данные</div>
+    <div class="list">
+      ${row("📤 Выгрузить в Excel", null, "act('export')")}
+      ${row("🗑 Удалить все мои данные", null, "openWipe()", "danger")}
+    </div>
+    <div class="help" style="text-align:center;margin:18px 0">Оценки считаются по Правилам аттестации ССО.</div>`;
+}
+function openSemester() {
+  const d = S.data;
+  openSheet(() => `<h2 style="margin:4px 0">🎓 Курс и семестр</h2>
+    <div class="field"><span>Курс</span>${seg([[1, "1"], [2, "2"], [3, "3"], [4, "4"]], d.sem.course, "act('semester',{course:$})")}</div>
+    <div class="field"><span>Семестр</span>${seg([[1, "1-й (осень)"], [2, "2-й (весна)"]], d.sem.term, "act('semester',{term:$})")}</div>`);
+}
+function openDates(which) {
+  const t = which === "session" ? "📝 Сессия" : "🏖 Каникулы";
+  openSheet(() => `<h2 style="margin:4px 0">${t}</h2>
+    <label class="field"><span>С какого по какое</span><input type="text" id="dates" placeholder="${which === "session" ? "22.12–14.01" : "15.01–08.02"}"></label>
+    <div class="row"><button class="btn ghost" style="flex:.7" onclick="act('dates',{which:'${which}',text:''},{close:true})">Убрать</button><button class="btn" onclick="act('dates',{which:'${which}',text:val('dates')},{close:true})">Сохранить</button></div>`);
+}
+function openRemindTime() {
+  openSheet(() => `<h2 style="margin:4px 0">🕗 Время напоминаний</h2><label class="field"><span>Например 19:30</span><input type="text" id="rtime" value="${esc(S.data.settings.remind_time)}" inputmode="numeric"></label>
+    <div class="row"><button class="btn" onclick="act('settings',{remind_time:val('rtime')},{close:true})">Сохранить</button></div>`);
+}
+function openTz() {
+  openSheet(() => `<h2 style="margin:4px 0">🌍 Часовой пояс</h2><div class="list">${S.data.tz_choices.map((x) => row(esc(x.label), x.tz === S.data.settings.tz ? "✓" : "", `act('settings',{tz:'${x.tz}'},{close:true})`)).join("")}</div>
+    <label class="field"><span>Другой: Europe/Moscow или +3</span><input type="text" id="tzc"></label>
+    <div class="row"><button class="btn" onclick="act('settings',{tz:val('tzc')},{close:true})">Сохранить</button></div>`);
+}
+function archiveAsk() {
+  confirmBox("Отправить семестр в архив? Начнётся следующий, оценки этого семестра останутся в архиве.", async () => {
+    const res = await act("archive", {});
+    if (res) { setTab("subjects"); }
+  });
+}
+function openWipe() {
+  openSheet(() => `<h2 style="margin:4px 0;color:var(--danger)">Удалить всё?</h2><div class="help">Удалятся все семестры, предметы, оценки и настройки. Вернуть будет нельзя. Напиши <b>УДАЛИТЬ</b>:</div>
+    <label class="field"><input type="text" id="wipe"></label><div class="row"><button class="btn" style="background:var(--danger)" onclick="act('wipe',{confirm:val('wipe')},{close:true})">Удалить навсегда</button></div>`);
+}
+
+/* ---------- знакомство (регистрация) ---------- */
+
+const ONB_STEPS = ["course", "subjects", "setup", "hours", "schedule", "dates"];
+function renderOnboarding() {
+  const d = S.data;
+  if (!S.onb) S.onb = { step: d.subjects.length ? "setup" : "course" };
+  const step = S.onb.step, i = ONB_STEPS.indexOf(step);
+  const bar = `<div class="steps">${ONB_STEPS.map((_, k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("")}</div>`;
+  let body = "", next = "", back = i > 0 ? `<button class="btn ghost" style="flex:.5" onclick="onbGo(${i - 1})">Назад</button>` : "";
+  if (step === "course") {
+    body = `<h2>Привет${d.user.name ? ", " + esc(d.user.name) : ""}! 👋</h2>
+      <div class="help" style="margin:0 0 12px">Буду считать средний балл, отметку за семестр и итог по Правилам аттестации ССО, следить за ОКР, работами, экзаменами и расписанием.</div>
+      <div class="section">На каком ты курсе?</div>
+      <div class="big">${[1, 2, 3, 4].map((c) => `<button class="${d.sem.course === c ? "on" : ""}" onclick="act('semester',{course:${c}},{quiet:true})">${c}</button>`).join("")}</div>
+      <div class="section">Какой семестр?</div>${seg([[1, "1-й (осень)"], [2, "2-й (весна)"]], d.sem.term, "act('semester',{term:$},{quiet:true})")}`;
+    next = `<button class="btn" ${d.sem.course ? "" : "disabled"} onclick="onbGo(1)">Дальше</button>`;
+  } else if (step === "subjects") {
+    body = `<h2>Предметы</h2>
+      <div class="help" style="margin:0 0 10px">Напиши все предметы этого семестра — через запятую или каждый с новой строки. Сокращение можно в скобках: <code>Высшая математика (Матан)</code>.</div>
+      <textarea id="onbSubj" placeholder="Высшая математика, Физика, Программирование, Английский язык"></textarea>
+      <div class="row" style="margin:10px 0"><button class="btn ghost" style="flex:1" onclick="act('subjects_add',{text:val('onbSubj')})">➕ Добавить</button></div>
+      ${d.subjects.length ? `<div class="list">${d.subjects.map((s) => `<div class="item"><span class="grow">${esc(s.icon)} ${esc(s.name)}</span><button class="x mini" onclick="act('subject_delete',{id:${s.id}},{quiet:true})">✕</button></div>`).join("")}</div>` : ""}`;
+    next = `<button class="btn" ${d.subjects.length ? "" : "disabled"} onclick="onbGo(2)">Дальше</button>`;
+  } else if (step === "setup") {
+    body = `<h2>ОКР, экзамены, курсовые</h2>
+      <div class="help" style="margin:0 0 10px">Отметь, где есть обязательная контрольная работа (ОКР), какой итоговый контроль и есть ли курсовой. Нажимай на значения.</div>
+      ${d.subjects.filter((s) => !s.practice).map((s) => {
+        const ci = CONTROLS.findIndex((c) => c[0] === s.control_code), nextC = CONTROLS[(ci + 1) % CONTROLS.length][0];
+        return `<div class="card"><div class="name" style="font-weight:600;margin-bottom:8px">${esc(s.icon)} ${esc(s.name)}</div>
+        <div class="pills" style="margin:0">
+          <button class="pill ${s.okr.length ? "" : "ghost"}" onclick="act('subject_set',{id:${s.id},okr_count:${s.okr.length ? 0 : 1}},{quiet:true})">${s.okr.length ? "📌 ОКР есть" : "ОКР нет"}</button>
+          <button class="pill ${s.control_code !== "none" ? "" : "ghost"}" onclick="act('subject_set',{id:${s.id},control:'${nextC}'},{quiet:true})">🎓 ${esc(s.control)}</button>
+          <button class="pill ${s.project ? "" : "ghost"}" onclick="act('subject_set',{id:${s.id},project:${!s.project}},{quiet:true})">${s.project ? "📐 курсовой" : "без курсового"}</button>
+        </div></div>`;
+      }).join("")}`;
+    next = `<button class="btn" onclick="onbGo(3)">Дальше</button>`;
+  } else if (step === "hours") {
+    const list = d.subjects.filter((s) => !s.practice);
+    body = `<h2>Часы по плану <span class="mini">можно пропустить</span></h2>
+      <div class="help" style="margin:0 0 10px">Сколько часов у предмета за семестр (есть в учебном плане). Тогда покажу, сколько пар прошло и когда предмет закончится.</div>
+      ${list.map((s) => `<div class="row" style="align-items:center;margin:8px 0"><span style="flex:1.4;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.short || s.name)}</span>
+        <input type="number" id="h${s.id}" value="${s.hours ?? ""}" placeholder="всего" inputmode="numeric" style="flex:1">
+        <input type="number" id="l${s.id}" value="${s.lab_hours ?? ""}" placeholder="ЛР/ПР" inputmode="numeric" style="flex:1"></div>`).join("")}`;
+    next = `<button class="btn" onclick="onbHours()">Дальше</button>`;
+  } else if (step === "schedule") {
+    body = `<h2>Расписание <span class="mini">можно пропустить</span></h2>
+      <div class="help" style="margin:0 0 10px">Каждый день с новой строки. Потом замены можно ставить на любой день.</div>
+      <textarea id="weekText" style="min-height:180px" placeholder="Пн: Матан, Физика/Химия&#10;Вт: -, История, Физика лр&#10;Ср: ф Робототехника">${esc(d.plan.has ? weekText(d) : "")}</textarea>
+      ${FORMAT_HELP}
+      ${d.plan.parity_used ? `<div class="section">Эта неделя —</div><div class="pills"><button class="pill ghost" onclick="act('parity',{parity:1})">⬆️ числитель (верх)</button><button class="pill ghost" onclick="act('parity',{parity:2})">⬇️ знаменатель (низ)</button></div>` : ""}`;
+    next = `<button class="btn" onclick="onbSchedule()">Дальше</button>`;
+  } else {
+    body = `<h2>Сессия и каникулы <span class="mini">можно пропустить</span></h2>
+      <div class="help" style="margin:0 0 10px">Тогда покажу, сколько осталось до сессии, и не буду считать пары в эти дни.</div>
+      <label class="field"><span>📝 Сессия</span><input type="text" id="sess" placeholder="22.12–14.01" value="${esc(d.sem.session || "")}"></label>
+      <label class="field"><span>🏖 Каникулы</span><input type="text" id="hol" placeholder="15.01–08.02" value="${esc(d.sem.holidays || "")}"></label>`;
+    next = `<button class="btn" onclick="onbFinish()">Готово 🎉</button>`;
+  }
+  $("app").innerHTML = `<div class="onb">${bar}${body}</div><div class="bottom">${back}${next}</div>`;
+}
+function onbGo(i) { S.onb.step = ONB_STEPS[i]; haptic("light"); renderOnboarding(); window.scrollTo({ top: 0 }); }
+async function onbHours() {
+  for (const s of S.data.subjects.filter((x) => !x.practice)) {
+    const h = +val("h" + s.id) || null, l = +val("l" + s.id) || null;
+    if (h !== (s.hours ?? null) || l !== (s.lab_hours ?? null)) if (!(await act("subject_set", { id: s.id, hours: h, lab_hours: l }, { quiet: true }))) return;
+  }
+  onbGo(4);
+}
+async function onbSchedule() {
+  const text = val("weekText");
+  if (text && !(await act("week", { text }))) return;
+  if (text && S.data.plan.parity_used && !S.onb.parityAsked) { S.onb.parityAsked = true; renderOnboarding(); toast("Отметь, какая сейчас неделя — числитель или знаменатель"); return; }
+  onbGo(5);
+}
+async function onbFinish() {
+  const sess = val("sess"), hol = val("hol");
+  if (sess && !(await act("dates", { which: "session", text: sess }, { quiet: true }))) return;
+  if (hol && !(await act("dates", { which: "holidays", text: hol }, { quiet: true }))) return;
+  const res = await act("onboard_done", {});
+  if (res) { S.onb = null; S.tab = "subjects"; render(); }
+}
+
+/* ---------- нижний лист ---------- */
+
+function openSheet(fn) {
+  S.sheet = fn;
+  drawSheet();
+  document.body.classList.add("open");
+  haptic("light");
+  if (tg && tg.BackButton) tg.BackButton.show();
+}
+function drawSheet() {
+  if (!S.sheet) return;
+  const sheet = $("sheet"), top = sheet.scrollTop;
+  sheet.innerHTML = `<div class="grip"></div>` + S.sheet();
+  sheet.scrollTop = top;
+  drawPicked();
+}
 function closeSheet() {
   document.body.classList.remove("open");
   S.sheet = null;
   if (tg && tg.BackButton) tg.BackButton.hide();
-}
-
-async function save() {
-  const values = S.picked.slice();
-  const id = S.sheet;
-  if (!values.length) return;
-  $("save").disabled = true;
-  try {
-    const res = await api("/api/grades", { subject: id, values });
-    S.data = res.state;
-    haptic("ok");
-    closeSheet(); render();
-    toast(`Добавил ${values.join(", ")}`, res.ids);
-  } catch (e) {
-    haptic("heavy"); toast(e.message);
-    $("save").disabled = false;
-  }
 }
 
 let toastTimer = null;
@@ -355,26 +817,12 @@ function toast(text, ids) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $("toast").classList.remove("show"), 4500);
 }
-
 $("toastBtn").onclick = async () => {
   if (!S.undo) return;
   const ids = S.undo; S.undo = null;
   $("toast").classList.remove("show");
-  try { S.data = (await api("/api/undo", { ids })).state; render(); haptic("medium"); } catch (e) { toast(e.message); }
+  await act("grades_delete", { ids }, { quiet: true });
 };
-
-/* ---------- события ---------- */
-
-document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-tab],[data-open],[data-day],[data-pick],[data-clear],[data-save]");
-  if (!t) return;
-  if (t.dataset.tab) { S.tab = t.dataset.tab; localSet("tab", S.tab); haptic("light"); render(); window.scrollTo({ top: 0 }); }
-  else if (t.dataset.open) openSheet(+t.dataset.open);
-  else if (t.dataset.day) { S.day = t.dataset.day; haptic("light"); render(); }
-  else if (t.dataset.pick) { if (S.picked.length < 20) S.picked.push(+t.dataset.pick); haptic("light"); drawPicked(); }
-  else if ("clear" in t.dataset) { S.picked.pop(); haptic("light"); drawPicked(); }
-  else if ("save" in t.dataset) save();
-});
 $("veil").onclick = closeSheet;
 
 if (tg) {
@@ -385,7 +833,7 @@ if (tg) {
   tg.onEvent("themeChanged", () => { document.documentElement.dataset.theme = tg.colorScheme; });
   tg.BackButton.onClick(closeSheet);
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !S.sheet) load(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !S.sheet && !S.busy) load(); });
 load();
 </script>
 </body>
