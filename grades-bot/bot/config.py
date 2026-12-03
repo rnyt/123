@@ -56,6 +56,9 @@ class Config:
     api_url: str | None = None
     log_level: str = "INFO"
     reminder_check_seconds: int = 60
+    webapp_url: str | None = None  # https://… — адрес Mini App (по нему Telegram открывает приложение)
+    webapp_host: str = "0.0.0.0"
+    webapp_port: int | None = None  # где слушает встроенный веб-сервер; None — не запускать
 
 
 TOKEN_RE = re.compile(r"\d+:[A-Za-z0-9_-]+")
@@ -107,6 +110,12 @@ def load_config() -> Config:
     except ValueError:
         check_every = 60
 
+    webapp_url = os.getenv("WEBAPP_URL", "").strip().rstrip("/") or None
+    if webapp_url and not webapp_url.startswith("https://"):
+        raise SystemExit("WEBAPP_URL должен начинаться с https:// — Telegram открывает Mini App только по HTTPS.")
+    port_text = (os.getenv("WEBAPP_PORT") or (os.getenv("PORT") if webapp_url else "") or "").strip()
+    webapp_port = (int(port_text) if port_text.isdigit() else 8080) if webapp_url else None
+
     return Config(
         bot_token=token,
         db_path=_resolve_path(os.getenv("DB_PATH", "data/grades.db")),
@@ -117,4 +126,7 @@ def load_config() -> Config:
         api_url=os.getenv("TELEGRAM_API_URL", "").strip().rstrip("/") or None,
         log_level=os.getenv("LOG_LEVEL", "INFO").strip().upper() or "INFO",
         reminder_check_seconds=check_every,
+        webapp_url=webapp_url,
+        webapp_host=os.getenv("WEBAPP_HOST", "0.0.0.0").strip() or "0.0.0.0",
+        webapp_port=webapp_port,
     )

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from aiogram.filters.callback_data import CallbackData
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
 from . import clock
 from .callbacks import (
@@ -440,6 +440,14 @@ def _trend_line(ov: Overview) -> str | None:
     return line
 
 
+WEBAPP_URL: str | None = None  # адрес Mini App (WEBAPP_URL в .env); без него кнопки «📱 Приложение» нет
+
+
+def set_webapp_url(url: str | None) -> None:
+    global WEBAPP_URL
+    WEBAPP_URL = url
+
+
 async def main_screen(repo: Repo, user: User, notice: str | None = None, top_rows: Sequence[Row] = ()) -> Screen:
     views = await repo.views(user)
     semester = await repo.get_semester(user.id, user.semester_id)
@@ -485,6 +493,8 @@ async def main_screen(repo: Repo, user: User, notice: str | None = None, top_row
     rows.append([btn("➕ Предметы", Nav(to="add_subj")), btn("📊 Статистика", Nav(to="stats"))])
     rows.append([btn("🗂 Архив", Arch(a="list")), btn("⚙️ Настройки", Nav(to="settings"))])
     rows.append([btn("🗓 Расписание", Plan(a="day")), btn("❓ Помощь", Nav(to="help"))])
+    if WEBAPP_URL:
+        rows.append([InlineKeyboardButton(text="📱 Открыть приложение", web_app=WebAppInfo(url=WEBAPP_URL))])
     return Screen(with_notice(notice, lines), markup(rows))
 
 

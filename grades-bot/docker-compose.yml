@@ -3,6 +3,8 @@ services:
     build: .
     restart: unless-stopped
     env_file: .env
+    ports:
+      - "8080:8080"  # Mini App (WEBAPP_URL); можно убрать, если приложение не нужно
     environment:
       DB_PATH: /app/data/grades.db
     volumes:

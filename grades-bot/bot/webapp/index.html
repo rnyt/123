@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Мой семестр</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root {
+  --bg: var(--tg-theme-secondary-bg-color, #f1f2f6);
+  --card: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #ffffff));
+  --text: var(--tg-theme-text-color, #14161a);
+  --hint: var(--tg-theme-hint-color, #8a8f98);
+  --accent: var(--tg-theme-button-color, #3e88f7);
+  --accent-text: var(--tg-theme-button-text-color, #ffffff);
+  --head: var(--tg-theme-section-header-text-color, var(--accent));
+  --danger: var(--tg-theme-destructive-text-color, #e5484d);
+  --sep: color-mix(in srgb, var(--hint) 22%, transparent);
+  --soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --good: #2fb36b; --mid: #f2a33a; --bad: #e5484d;
+  --r: 18px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: var(--tg-theme-secondary-bg-color, #0f1115); --card: var(--tg-theme-section-bg-color, #1a1d23); --text: var(--tg-theme-text-color, #eef0f3); --hint: var(--tg-theme-hint-color, #8d939c); }
+}
+:root[data-theme="dark"] { --good: #3ccf7e; --mid: #f5b14d; --bad: #ff6369; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
+body { padding: 12px 16px calc(96px + var(--safe-b)); min-height: 100vh; overscroll-behavior-y: contain; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+.muted { color: var(--hint); }
+.small { font-size: 13px; }
+
+/* шапка */
+.hero { position: relative; overflow: hidden; border-radius: 26px; padding: 20px; color: #fff;
+  background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 55%, #9b5cff) 0%, var(--accent) 45%, color-mix(in srgb, var(--accent) 70%, #0a1a3a) 100%);
+  box-shadow: 0 12px 30px -12px color-mix(in srgb, var(--accent) 70%, transparent); }
+.hero::after { content: ""; position: absolute; inset: auto -40px -60px auto; width: 180px; height: 180px; border-radius: 50%; background: rgba(255,255,255,.08); }
+.hero h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.2px; }
+.hero .phase { opacity: .85; font-size: 13px; margin-top: 2px; }
+.hero-row { display: flex; align-items: center; gap: 18px; margin-top: 16px; position: relative; z-index: 1; }
+.ring { width: 104px; height: 104px; flex: none; position: relative; }
+.ring svg { transform: rotate(-90deg); }
+.ring .val { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+.ring b { font-size: 30px; font-weight: 800; letter-spacing: -1px; line-height: 1; }
+.ring span { display: block; font-size: 10px; opacity: .8; margin-top: 3px; text-transform: uppercase; letter-spacing: .5px; }
+.stats { display: grid; gap: 8px; flex: 1; }
+.stat { background: rgba(255,255,255,.14); border-radius: 14px; padding: 8px 12px; backdrop-filter: blur(6px); }
+.stat b { font-size: 17px; }
+.stat div { font-size: 12px; opacity: .85; }
+
+/* вкладки */
+.tabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; margin: 14px -16px 12px; padding: 8px 16px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(14px); }
+.tabs button { flex: 1; padding: 9px 0; border-radius: 12px; font-weight: 600; font-size: 14px; color: var(--hint); transition: .2s; }
+.tabs button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 6px rgba(0,0,0,.08); }
+
+/* карточки */
+.section { margin: 18px 4px 8px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--head); }
+.card { background: var(--card); border-radius: var(--r); padding: 14px; margin-bottom: 10px; animation: rise .35s ease both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.subj { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; }
+.ico { width: 44px; height: 44px; border-radius: 14px; flex: none; display: grid; place-items: center; font-size: 22px; background: var(--soft); }
+.subj .mid { flex: 1; min-width: 0; }
+.subj .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chips { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+.chip { min-width: 24px; height: 24px; padding: 0 6px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #fff; }
+.chip.okr { outline: 2px solid currentColor; outline-offset: -2px; background: transparent !important; }
+.mark { font-size: 22px; font-weight: 800; min-width: 44px; text-align: right; }
+.bar { height: 6px; border-radius: 6px; background: var(--sep); overflow: hidden; margin-top: 8px; }
+.bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 50%, #9b5cff)); transition: width .6s ease; }
+.warn { margin-top: 8px; font-size: 13px; color: var(--danger); }
+
+/* расписание */
+.strip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 6px; scroll-snap-type: x mandatory; }
+.strip::-webkit-scrollbar { display: none; }
+.day { flex: none; width: 52px; padding: 8px 0; border-radius: 14px; background: var(--card); text-align: center; scroll-snap-align: center; transition: .2s; }
+.day b { display: block; font-size: 18px; }
+.day span { font-size: 11px; color: var(--hint); text-transform: uppercase; }
+.day.on { background: var(--accent); color: var(--accent-text); }
+.day.on span { color: inherit; opacity: .8; }
+.day .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; margin: 4px auto 0; opacity: .5; }
+.day .dot.none { visibility: hidden; }
+.parity { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 20px; background: var(--soft); color: var(--accent); font-weight: 600; font-size: 13px; }
+.pair { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--sep); align-items: center; }
+.pair:last-child { border-bottom: 0; }
+.pair .num { width: 30px; height: 30px; border-radius: 10px; background: var(--soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; flex: none; }
+.pair.past { opacity: .45; }
+.pair.cancelled .name { text-decoration: line-through; color: var(--hint); }
+.pair.now .num { background: var(--accent); color: var(--accent-text); box-shadow: 0 0 0 4px var(--soft); }
+.tag { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; margin-left: 6px; background: color-mix(in srgb, #9b5cff 18%, transparent); color: #8b55f0; vertical-align: 1px; }
+.tag.chg { background: color-mix(in srgb, var(--mid) 20%, transparent); color: var(--mid); }
+.empty { text-align: center; padding: 26px 10px; color: var(--hint); }
+.empty div { font-size: 40px; margin-bottom: 6px; }
+
+/* нижний лист */
+.veil { position: fixed; inset: 0; background: rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: .25s; z-index: 20; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; background: var(--card); border-radius: 24px 24px 0 0; padding: 10px 16px calc(18px + var(--safe-b)); transform: translateY(105%); visibility: hidden; transition: transform .3s cubic-bezier(.2,.9,.3,1), visibility 0s .3s; max-height: 88vh; overflow-y: auto; }
+.open .veil { opacity: 1; pointer-events: auto; }
+.open .sheet { transform: none; visibility: visible; transition: transform .3s cubic-bezier(.2,.9,.3,1); }
+.grip { width: 38px; height: 5px; border-radius: 3px; background: var(--sep); margin: 0 auto 12px; }
+.pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 14px 0; }
+.pad button { height: 52px; border-radius: 14px; font-size: 20px; font-weight: 700; background: var(--soft); transition: transform .1s; }
+.pad button:active { transform: scale(.92); }
+.picked { min-height: 40px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.picked .chip { height: 34px; min-width: 34px; font-size: 16px; border-radius: 10px; }
+.row { display: flex; gap: 8px; }
+.btn { flex: 1; height: 50px; border-radius: 14px; font-weight: 700; background: var(--accent); color: var(--accent-text); }
+.btn.ghost { background: var(--soft); color: var(--accent); flex: .5; }
+.btn:disabled { opacity: .4; }
+.detail h2 { margin: 4px 0 2px; font-size: 20px; }
+.kv { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--sep); }
+.kv:last-child { border-bottom: 0; }
+
+.toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + var(--safe-b)); z-index: 30; background: #1d2129; color: #fff; border-radius: 16px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; transform: translateY(150%); visibility: hidden; transition: .3s; }
+.toast.show { transform: none; visibility: visible; }
+.toast button { color: #7fb5ff; font-weight: 700; margin-left: auto; }
+.skel { height: 74px; border-radius: var(--r); margin-bottom: 10px; background: linear-gradient(90deg, var(--card) 30%, color-mix(in srgb, var(--card) 80%, var(--hint)) 50%, var(--card) 70%); background-size: 300% 100%; animation: sh 1.2s infinite linear; }
+@keyframes sh { to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="skel" style="height:190px;border-radius:26px"></div>
+  <div class="skel"></div><div class="skel"></div><div class="skel"></div>
+</div>
+<div class="veil" id="veil"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"><span id="toastText"></span><button id="toastBtn">Отменить</button></div>
+
+<script>
+"use strict";
+const tg = window.Telegram && Telegram.WebApp;
+const S = { data: null, tab: localGet("tab") || "home", day: null, sheet: null, picked: [], undo: null };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const fmt = (x) => x == null ? "—" : Number(x).toFixed(2).replace(".", ",");
+function localGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function localSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function haptic(kind) { try { kind === "ok" ? tg.HapticFeedback.notificationOccurred("success") : tg.HapticFeedback.impactOccurred(kind || "light"); } catch (e) {} }
+
+function color(v) {
+  const d = S.data; if (!d || v == null) return "var(--hint)";
+  const lo = d.user.min, hi = d.user.max, t = (v - lo) / Math.max(1, hi - lo);
+  if (v < d.pass) return "var(--bad)";
+  return t >= 0.7 ? "var(--good)" : t >= 0.45 ? "var(--accent)" : "var(--mid)";
+}
+
+async function api(path, body) {
+  const init = tg && tg.initData;
+  const res = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "Authorization": "tma " + (init || ""), "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || "Ошибка " + res.status);
+  return json;
+}
+
+async function load() {
+  try {
+    S.data = await api("/api/state");
+    if (!S.day) S.day = S.data.today;
+    render();
+  } catch (e) {
+    $("app").innerHTML = `<div class="card empty"><div>🔒</div>${esc(e.message)}</div>`;
+  }
+}
+
+/* ---------- экраны ---------- */
+
+function hero(d) {
+  const lo = d.user.min, hi = d.user.max;
+  const share = d.avg == null ? 0 : Math.max(0, Math.min(1, (d.avg - lo) / Math.max(1, hi - lo)));
+  const R = 46, L = 2 * Math.PI * R;
+  const lessons = d.week.find((x) => x.date === d.today);
+  const real = lessons ? lessons.slots.filter((s) => s.status !== "cancelled") : [];
+  const left = real.filter((s) => !s.past).length;
+  const leftText = left ? "пар сегодня осталось" : real.length ? "пары на сегодня всё 🎉" : "пар сегодня нет";
+  return `<div class="hero">
+    <h1>${d.user.name ? "Привет, " + esc(d.user.name) + " 👋" : esc(d.semester)}</h1>
+    <div class="phase">${esc(d.user.name ? d.semester : "")}${d.phase ? (d.user.name ? " · " : "") + esc(d.phase) : ""}</div>
+    <div class="hero-row">
+      <div class="ring">
+        <svg width="104" height="104" viewBox="0 0 104 104">
+          <circle cx="52" cy="52" r="${R}" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="9"/>
+          <circle cx="52" cy="52" r="${R}" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"
+            stroke-dasharray="${L}" stroke-dashoffset="${L * (1 - share)}" style="transition:stroke-dashoffset 1s ease"/>
+        </svg>
+        <div class="val"><div><b>${d.avg == null ? "—" : fmt(d.avg)}</b><span>средний</span></div></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>${d.subjects.length}</b><div>предметов · ${d.grades} оценок</div></div>
+        <div class="stat"><b>${left || (real.length ? "✓" : "—")}</b><div>${leftText}</div></div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function subjectCard(s, i) {
+  const grades = s.grades.slice(-8).map((g) =>
+    `<span class="chip ${g.okr ? "okr" : ""}" style="${g.okr ? "color:" + color(g.v) : "background:" + color(g.v)}">${g.v}</span>`).join("");
+  let extra = "";
+  if (s.plan && s.plan.hours) {
+    const p = Math.min(100, Math.round((s.plan.done / s.plan.hours) * 100));
+    extra = `<div class="bar"><i style="width:${p}%"></i></div><div class="small muted" style="margin-top:4px">⏱ ${s.plan.done} из ${s.plan.hours} ч${s.plan.end ? " · до ~" + s.plan.end : ""}</div>`;
+  } else if (s.practice && s.plan) {
+    extra = `<div class="small muted" style="margin-top:4px">${esc(s.plan.dates)} · ${esc(s.plan.phase)}</div>`;
+  }
+  const mark = s.value && isNaN(+s.value) ? `<span class="small" style="color:${s.value === "зачтено" ? "var(--good)" : "var(--bad)"}">${esc(s.value)}</span>` : (s.mark ?? "—");
+  return `<button class="card subj" style="animation-delay:${i * 30}ms" data-open="${s.id}">
+    <div class="ico">${esc(s.icon)}</div>
+    <div class="mid">
+      <div class="name">${esc(s.short || s.name)} ${s.status ? `<span class="small">${esc(s.status)}</span>` : ""}</div>
+      <div class="chips">${grades || '<span class="small muted">оценок пока нет</span>'}</div>
+      ${extra}
+    </div>
+    <div class="mark" style="color:${color(+s.mark)}">${mark}</div>
+  </button>`;
+}
+
+function pairsOf(day) {
+  if (!day) return "";
+  if (day.practice) return `<div class="card empty"><div>🏭</div>Практика: ${esc(day.practice)}<br>пар нет</div>`;
+  if (!day.slots.length) return `<div class="card empty"><div>🌿</div>Пар нет — отдыхай</div>`;
+  const firstLive = day.today ? day.slots.find((s) => !s.past && s.status !== "cancelled") : null;
+  return `<div class="card">` + day.slots.map((s) => `
+    <div class="pair ${s.past ? "past" : ""} ${s.status} ${s === firstLive ? "now" : ""}">
+      <div class="num">${s.pair}</div>
+      <div style="flex:1;min-width:0">
+        <div class="name">${esc(s.name)}${s.kind ? `<span class="tag">${esc(s.kind)}${s.sub ? " · " + s.sub + " подгр." : ""}</span>` : ""}${s.status === "changed" ? '<span class="tag chg">замена</span>' : ""}</div>
+        <div class="small muted">${esc(s.time)}</div>
+      </div>
+    </div>`).join("") + `</div>`;
+}
+
+function homeTab(d) {
+  const today = d.week.find((x) => x.date === d.today);
+  const problems = d.subjects.filter((s) => s.problems.length);
+  const top = [...d.subjects].filter((s) => s.mark != null).sort((a, b) => b.mark - a.mark).slice(0, 3);
+  return `
+    <div class="section">Сегодня${d.parity ? " · " + esc(d.parity) : ""}</div>
+    ${pairsOf(today) || '<div class="card empty"><div>🗓</div>Расписание пока не заполнено — это можно сделать в боте</div>'}
+    ${problems.length ? `<div class="section">Требует внимания</div>` + problems.map((s) => `
+      <button class="card subj" data-open="${s.id}"><div class="ico">${esc(s.icon)}</div>
+      <div class="mid"><div class="name">${esc(s.short || s.name)}</div><div class="warn">${s.problems.map(esc).join("<br>")}</div></div></button>`).join("") : ""}
+    ${top.length ? `<div class="section">Лучшие предметы</div>` + top.map(subjectCard).join("") : ""}`;
+}
+
+function subjectsTab(d) {
+  if (!d.subjects.length) return `<div class="card empty"><div>📚</div>Предметов пока нет — добавь их в боте</div>`;
+  return `<div class="section">Предметы · нажми, чтобы поставить оценку</div>` + d.subjects.map(subjectCard).join("");
+}
+
+function scheduleTab(d) {
+  if (!d.week.length) return `<div class="card empty"><div>🗓</div>Расписание пока не заполнено.<br>Открой в боте «🗓 Расписание».</div>`;
+  const cur = d.week.find((x) => x.date === S.day) || d.week[0];
+  const names = { 1: "числитель (верх)", 2: "знаменатель (низ)" };
+  const strip = d.week.map((x) => {
+    const [wd, dm] = x.label.split(" ");
+    return `<button class="day ${x.date === cur.date ? "on" : ""}" data-day="${x.date}"><span>${esc(wd)}</span><b>${dm.slice(0, 2)}</b><div class="dot ${x.slots.length ? "" : "none"}"></div></button>`;
+  }).join("");
+  return `<div class="section" style="display:flex;justify-content:space-between;align-items:center">
+      <span>${esc(cur.label)}${cur.today ? " · сегодня" : ""}</span>
+      ${d.parity ? `<span class="parity">${cur.parity === 1 ? "⬆️" : "⬇️"} ${names[cur.parity]}</span>` : ""}
+    </div>
+    <div class="strip" id="strip">${strip}</div>
+    <div style="height:10px"></div>${pairsOf(cur)}`;
+}
+
+function render() {
+  const d = S.data;
+  const tabs = [["home", "Главная"], ["subjects", "Предметы"], ["schedule", "Расписание"]];
+  const body = S.tab === "subjects" ? subjectsTab(d) : S.tab === "schedule" ? scheduleTab(d) : homeTab(d);
+  $("app").innerHTML = hero(d) +
+    `<div class="tabs">${tabs.map(([k, t]) => `<button class="${S.tab === k ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</div>` + body;
+  const strip = $("strip");
+  if (strip) { const on = strip.querySelector(".on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" }); }
+}
+
+/* ---------- лист предмета ---------- */
+
+function openSheet(id) {
+  const s = S.data.subjects.find((x) => x.id === id);
+  if (!s) return;
+  S.sheet = id; S.picked = [];
+  drawSheet();
+  document.body.classList.add("open");
+  haptic("light");
+  if (tg && tg.BackButton) tg.BackButton.show();
+}
+
+function drawSheet() {
+  const s = S.data.subjects.find((x) => x.id === S.sheet);
+  const d = S.data;
+  const nums = []; for (let v = d.user.max; v >= d.user.min; v--) nums.push(v);
+  const rows = [
+    ["Средний", fmt(s.avg)], ["Отметка", s.value ?? "—"], ["Контроль", s.control],
+    s.works.total ? ["Работы", `${s.works.done} из ${s.works.total}`] : null,
+    s.plan && s.plan.hours ? ["Часы", `${s.plan.done} из ${s.plan.hours}`] : null,
+    s.plan && s.plan.lab ? ["ЛР и ПР", `~${s.plan.lab[0]}${s.plan.lab[1] ? " из " + s.plan.lab[1] : ""} ч`] : null,
+    s.final ? ["Итог", s.final] : null,
+  ].filter(Boolean);
+  $("sheet").innerHTML = `<div class="grip"></div><div class="detail">
+    <div class="subj"><div class="ico">${esc(s.icon)}</div><div class="mid"><h2>${esc(s.name)}</h2>
+    <div class="chips">${s.grades.map((g) => `<span class="chip ${g.okr ? "okr" : ""}" style="${g.okr ? "color:" + color(g.v) : "background:" + color(g.v)}">${g.v}</span>`).join("") || '<span class="small muted">оценок пока нет</span>'}</div></div></div>
+    <div class="card" style="background:var(--bg);margin-top:12px">${rows.map(([k, v]) => `<div class="kv"><span class="muted">${k}</span><b>${esc(v)}</b></div>`).join("")}</div>
+    ${s.problems.length ? `<div class="warn">${s.problems.map(esc).join("<br>")}</div>` : ""}
+    ${s.practice ? '<div class="small muted" style="margin:12px 0">Отметку за практику ставь в боте — там выбор «отметка / зачёт».</div>' : `
+    <div class="section" style="margin-left:0">Новые оценки</div>
+    <div class="picked" id="picked"></div>
+    <div class="pad">${nums.map((v) => `<button data-pick="${v}" style="color:${color(v)}">${v}</button>`).join("")}</div>
+    <div class="row"><button class="btn ghost" data-clear>⌫</button><button class="btn" id="save" data-save disabled>Сохранить</button></div>`}
+  </div>`;
+  drawPicked();
+}
+
+function drawPicked() {
+  const p = $("picked"); if (!p) return;
+  p.innerHTML = S.picked.length ? S.picked.map((v) => `<span class="chip" style="background:${color(v)}">${v}</span>`).join("") : '<span class="small muted">нажимай цифры — можно несколько подряд</span>';
+  const b = $("save"); if (b) { b.disabled = !S.picked.length; b.textContent = S.picked.length ? `Сохранить ${S.picked.length}` : "Сохранить"; }
+}
+
+function closeSheet() {
+  document.body.classList.remove("open");
+  S.sheet = null;
+  if (tg && tg.BackButton) tg.BackButton.hide();
+}
+
+async function save() {
+  const values = S.picked.slice();
+  const id = S.sheet;
+  if (!values.length) return;
+  $("save").disabled = true;
+  try {
+    const res = await api("/api/grades", { subject: id, values });
+    S.data = res.state;
+    haptic("ok");
+    closeSheet(); render();
+    toast(`Добавил ${values.join(", ")}`, res.ids);
+  } catch (e) {
+    haptic("heavy"); toast(e.message);
+    $("save").disabled = false;
+  }
+}
+
+let toastTimer = null;
+function toast(text, ids) {
+  $("toastText").textContent = text;
+  $("toastBtn").style.display = ids ? "" : "none";
+  S.undo = ids || null;
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("show"), 4500);
+}
+
+$("toastBtn").onclick = async () => {
+  if (!S.undo) return;
+  const ids = S.undo; S.undo = null;
+  $("toast").classList.remove("show");
+  try { S.data = (await api("/api/undo", { ids })).state; render(); haptic("medium"); } catch (e) { toast(e.message); }
+};
+
+/* ---------- события ---------- */
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-tab],[data-open],[data-day],[data-pick],[data-clear],[data-save]");
+  if (!t) return;
+  if (t.dataset.tab) { S.tab = t.dataset.tab; localSet("tab", S.tab); haptic("light"); render(); window.scrollTo({ top: 0 }); }
+  else if (t.dataset.open) openSheet(+t.dataset.open);
+  else if (t.dataset.day) { S.day = t.dataset.day; haptic("light"); render(); }
+  else if (t.dataset.pick) { if (S.picked.length < 20) S.picked.push(+t.dataset.pick); haptic("light"); drawPicked(); }
+  else if ("clear" in t.dataset) { S.picked.pop(); haptic("light"); drawPicked(); }
+  else if ("save" in t.dataset) save();
+});
+$("veil").onclick = closeSheet;
+
+if (tg) {
+  tg.ready();
+  tg.expand();
+  try { tg.setHeaderColor("secondary_bg_color"); tg.setBackgroundColor("secondary_bg_color"); } catch (e) {}
+  document.documentElement.dataset.theme = tg.colorScheme || "light";
+  tg.onEvent("themeChanged", () => { document.documentElement.dataset.theme = tg.colorScheme; });
+  tg.BackButton.onClick(closeSheet);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !S.sheet) load(); });
+load();
+</script>
+</body>
+</html>

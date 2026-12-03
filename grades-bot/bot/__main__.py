@@ -15,12 +15,13 @@ from aiogram.exceptions import TelegramNetworkError, TelegramUnauthorizedError
 
 from .access import Access
 from .app import build_dispatcher
-from .commands import setup_bot_profile
+from .commands import setup_bot_profile, setup_menu_button
 from .config import Config, load_config
 from .db import connect
 from .lowmem import is_enabled as low_memory
 from .reminders import reminder_loop
 from .repo import Repo
+from .screens import set_webapp_url
 from .storage import SQLiteStorage
 
 log = logging.getLogger("bot")
@@ -40,10 +41,19 @@ async def run(config: Config) -> None:
     access = Access(repo, owner=config.owner, allowed_ids=config.allowed_users)
     dp = build_dispatcher(repo, storage, access)
     tasks: list[asyncio.Task[None]] = []
+    runners = []
+    if config.webapp_url:
+        set_webapp_url(config.webapp_url)
 
     async def on_startup(bot: Bot) -> None:
         me = await bot.me()
         await setup_bot_profile(bot, await access.owner_id())
+        if config.webapp_port:
+            from .webapp import make_app, start_server
+
+            app = make_app(repo, config.bot_token, access, bot, dp["panel"])
+            runners.append(await start_server(app, config.webapp_host, config.webapp_port))
+        await setup_menu_button(bot, config.webapp_url)
         tasks.append(asyncio.create_task(reminder_loop(bot, repo, dp["panel"], storage, config.reminder_check_seconds)))
         log.info("Бот @%s запущен. Владелец: %s. База: %s", me.username, config.owner, config.db_path)
         log.info(
@@ -53,6 +63,8 @@ async def run(config: Config) -> None:
     async def on_shutdown() -> None:
         for task in tasks:
             task.cancel()
+        for runner in runners:
+            await runner.cleanup()
         log.info("Бот остановлен")
 
     dp.startup.register(on_startup)

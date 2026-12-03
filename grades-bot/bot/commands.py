@@ -6,7 +6,7 @@ from contextlib import suppress
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import BotCommand, BotCommandScopeChat
+from aiogram.types import BotCommand, BotCommandScopeChat, MenuButtonCommands, MenuButtonWebApp, WebAppInfo
 
 COMMANDS = [
     BotCommand(command="menu", description="🏠 Главное меню"),
@@ -35,6 +35,15 @@ async def setup_bot_profile(bot: Bot, owner_id: int | None = None) -> None:
         await bot.set_my_short_description(SHORT_DESCRIPTION)
     if owner_id:
         await setup_owner_commands(bot, owner_id)
+
+
+async def setup_menu_button(bot: Bot, webapp_url: str | None) -> None:
+    """Кнопка слева от поля ввода: «📱 Оценки» открывает Mini App, без адреса — обычное меню команд."""
+    button = (
+        MenuButtonWebApp(text="📱 Оценки", web_app=WebAppInfo(url=webapp_url)) if webapp_url else MenuButtonCommands()
+    )
+    with suppress(TelegramAPIError):
+        await bot.set_chat_menu_button(menu_button=button)
 
 
 async def setup_owner_commands(bot: Bot, owner_id: int) -> None:
