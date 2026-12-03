@@ -17,7 +17,9 @@ from collections.abc import Awaitable, Callable, Sequence
 log = logging.getLogger(__name__)
 
 HOST = "localhost.run"
-SSH_PORTS = (22, 443)  # 22 бывает закрыт хостингом — тогда пробуем 443
+SSH_PORT = 22
+MODES = ("pty", "plain")  # сессия с терминалом (как ssh в консоли) или без — пробуем по очереди
+STEP_WAIT = 30
 URL_WAIT = 60  # сколько ждать адрес после подключения
 REMOTE_PORT = 80  # localhost.run принимает HTTP на «порт 80» и сам выдаёт HTTPS
 URL_RE = re.compile(r"(?:https://)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.lhr\.(?:life|pro))\b")
@@ -55,10 +57,10 @@ def _forward_done(task: asyncio.Future) -> None:
         log.warning("localhost.run не дал туннель: %s: %s", type(exc).__name__, exc)
 
 
-async def _session(port: int, on_url: Callable[[str], Awaitable[None]], host: str, ssh_port: int) -> bool:
+async def _session(port: int, on_url: Callable[[str], Awaitable[None]], host: str, ssh_port: int, mode: str) -> bool:
     """Одно подключение: держим, пока сервер не закроет. True — адрес успели получить."""
     asyncssh = _quiet_import()
-    log.info("🔌 Подключаюсь к %s (порт %s)…", host, ssh_port)
+    log.info("🔌 Подключаюсь к %s (порт %s, сессия: %s)…", host, ssh_port, mode)
     got = False
     async with asyncssh.connect(
         host,
@@ -69,41 +71,41 @@ async def _session(port: int, on_url: Callable[[str], Awaitable[None]], host: st
         agent_path=None,
         keepalive_interval=30,
         keepalive_count_max=3,
-        connect_timeout=30,
+        connect_timeout=STEP_WAIT,
     ) as conn:
         log.info("Подключился к %s, прошу туннель…", host)
-        # Как обычный ssh: просьбу о туннеле и сессию — одновременно. localhost.run отвечает на
+        # Как обычный ssh: просьбу о туннеле и сессию — одновременно. localhost.run может отвечать на
         # просьбу только когда сессия (куда он печатает адрес) уже открыта — ждать ответа заранее нельзя.
         forward = asyncio.ensure_future(conn.forward_remote_port("localhost", REMOTE_PORT, "127.0.0.1", port))
+        forward.add_done_callback(_forward_done)
+        extra = {"term_type": "xterm", "term_size": (200, 50)} if mode == "pty" else {}
         try:
-            # С терминалом, как ssh в консоли: так localhost.run точно печатает адрес.
-            proc = await asyncio.wait_for(
-                conn.create_process(term_type="xterm", term_size=(200, 50), stderr=asyncssh.STDOUT), 30
-            )
+            proc = await asyncio.wait_for(conn.create_process(stderr=asyncssh.STDOUT, **extra), STEP_WAIT)
+        except TimeoutError:
+            forward.cancel()
+            state = "ответил" if forward.done() and not forward.cancelled() else "не ответил"
+            raise TimeoutError(f"сессию не открыл за {STEP_WAIT} с (на просьбу о туннеле {state})") from None
         except BaseException:
             forward.cancel()
             raise
         log.info("Сессия открыта, жду адрес…")
-        forward.add_done_callback(_forward_done)
         shown = 0
-
-        async def read_line() -> str:
-            return await proc.stdout.readline()
-
         while True:
             if got:
-                line = await read_line()
+                line = await proc.stdout.readline()
             else:
                 try:
-                    line = await asyncio.wait_for(read_line(), URL_WAIT)
+                    line = await asyncio.wait_for(proc.stdout.readline(), URL_WAIT)
                 except TimeoutError:
-                    raise TimeoutError(f"{host} не прислал адрес за {URL_WAIT} с") from None
+                    tunnel = "туннель дал" if forward.done() and not forward.cancelled() else "туннель не дал"
+                    raise TimeoutError(f"адрес не прислал за {URL_WAIT} с ({tunnel})") from None
             if not line:
                 break
             url = find_url(line)
             if url and not got:
                 got = True
                 log.info("🌐 Mini App доступно по адресу %s", url)
+                logging.getLogger("asyncssh").setLevel(logging.WARNING)
                 await on_url(url)
             elif not got and line.strip() and shown < 15:
                 shown += 1
@@ -116,28 +118,28 @@ async def run_lhr_tunnel(
     port: int,
     on_url: Callable[[str], Awaitable[None]],
     host: str = HOST,
-    ssh_ports: Sequence[int] = SSH_PORTS,
+    ssh_port: int = SSH_PORT,
     delays: Sequence[float] = RESTART_DELAYS,
     max_runs: int | None = None,
 ) -> None:
     """Держать туннель; при каждом новом адресе — on_url(адрес). Обрывы — переподключение."""
-    logging.getLogger("asyncssh").setLevel(logging.WARNING)
-    runs = failures = last = 0
-    got_once = False
+    # Пока адреса нет — подробности SSH в логе: видно, на каком шаге встал сервер.
+    logging.getLogger("asyncssh").setLevel(logging.INFO)
+    runs = failures = 0
+    mode = MODES[0]
     while max_runs is None or runs < max_runs:
         runs += 1
         got = False
         try:
-            ssh_port = ssh_ports[(runs - 1) % len(ssh_ports)] if not got_once else ssh_ports[last]
-            got = await _session(port, on_url, host, ssh_port)
-            if got:
-                got_once, last = True, ssh_ports.index(ssh_port)
+            got = await _session(port, on_url, host, ssh_port, mode)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 — сеть, отказ сервера: переподключимся
             log.warning("Туннель localhost.run: %s: %s", type(exc).__name__, exc)
         if max_runs is not None and runs >= max_runs:
             break
+        if not got:
+            mode = MODES[(MODES.index(mode) + 1) % len(MODES)]  # не вышло — другой вид сессии
         failures = 0 if got else failures + 1
         delay = delays[min(max(failures - 1, 0), len(delays) - 1)]
         log.warning("Туннель Mini App отключился — переподключаюсь через %s с", delay)

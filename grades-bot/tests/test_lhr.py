@@ -72,7 +72,7 @@ async def test_tunnel_through_fake_localhost_run(monkeypatch) -> None:
         got.set()
 
     async with TestServer(app) as bot_site:
-        task = asyncio.create_task(lhr.run_lhr_tunnel(bot_site.port, on_url, host="127.0.0.1", ssh_ports=(ssh_port,)))
+        task = asyncio.create_task(lhr.run_lhr_tunnel(bot_site.port, on_url, host="127.0.0.1", ssh_port=ssh_port))
         try:
             await asyncio.wait_for(got.wait(), 15)
             assert urls == ["https://abc123.lhr.life"]
@@ -100,9 +100,7 @@ async def test_tunnel_retries_when_server_is_down(monkeypatch) -> None:
         raise AssertionError
 
     await asyncio.wait_for(
-        lhr.run_lhr_tunnel(
-            8080, nothing, host="127.0.0.1", ssh_ports=(free_port(), free_port()), delays=(0,), max_runs=2
-        ),
+        lhr.run_lhr_tunnel(8080, nothing, host="127.0.0.1", ssh_port=free_port(), delays=(0,), max_runs=2),
         20,
     )
 
@@ -133,7 +131,7 @@ async def test_no_address_means_reconnect(monkeypatch) -> None:
 
     try:
         await asyncio.wait_for(
-            lhr.run_lhr_tunnel(8080, nothing, host="127.0.0.1", ssh_ports=(port,), delays=(0,), max_runs=1), 20
+            lhr.run_lhr_tunnel(8080, nothing, host="127.0.0.1", ssh_port=port, delays=(0,), max_runs=1), 20
         )
     finally:
         server.close()
