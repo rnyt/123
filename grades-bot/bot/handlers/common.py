@@ -153,7 +153,11 @@ async def apply_grades(event: Event, ctx: Ctx, subject: Subject, values: Sequenc
     new = after.semester_exact if after else None
     what = "средний за практику" if subject.practice else "за семестр"
     if old is not None and fmt_num(old) == fmt_num(new):
-        change = f"{what} не изменился: <b>{fmt_num(new)}</b>" if subject.practice else f"{what} не изменилось: <b>{fmt_num(new)}</b>"
+        change = (
+            f"{what} не изменился: <b>{fmt_num(new)}</b>"
+            if subject.practice
+            else f"{what} не изменилось: <b>{fmt_num(new)}</b>"
+        )
     elif old is None:
         change = f"{what}: <b>{fmt_num(new)}</b>"
     else:

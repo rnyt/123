@@ -65,6 +65,25 @@ class Parsed:
 
     entries: list[tuple[int, int, int]] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    kinds: dict[tuple[int, int], tuple[str, int]] = field(default_factory=dict)  # (пара, неделя) → (ЛР/ПР, подгр.)
+
+
+LAB, PRAC = "lab", "prac"
+KIND_LABEL = {LAB: "ЛР", PRAC: "ПР"}
+KIND_ICON = {LAB: "🔬", PRAC: "🛠"}
+# «Физика лр», «Физика лр2» (у 2-й подгруппы), «Физика (лаб)», «ОАиП пр 1п».
+_KIND = re.compile(
+    r"\s+[(\[]?\s*(лр|лаб\w*|пр|практ\w*)\.?\s*(?:([12])\s*(?:п|пг|подгр\w*)?\.?)?\s*[)\]]?\s*$", re.IGNORECASE
+)
+
+
+def split_kind(name: str) -> tuple[str, str, int]:
+    """«Физика лр2» → («Физика», "lab", 2)."""
+    m = _KIND.search(name)
+    if not m or not name[: m.start()].strip():
+        return name, "", 0
+    kind = LAB if m.group(1).lower().startswith("л") else PRAC
+    return name[: m.start()].strip(), kind, int(m.group(2) or 0)
 
 
 def _find(name: str, subjects: Sequence[Subject]) -> tuple[Subject | None, str | None]:
@@ -111,11 +130,14 @@ def parse_day(text: str, subjects: Sequence[Subject], allow_parity: bool = True)
         for parity, name in zip(parities, halves, strict=False):
             if not name or name.lower() in _EMPTY:
                 continue
+            name, kind, subgroup = split_kind(name)
             subject, problem = _find(name, subjects)
             if subject is None:
                 result.problems.append(problem or f"«{name}»")
                 continue
             key = (pair, parity)
+            if kind:
+                result.kinds[key] = (kind, subgroup)
             clash = any(p == pair for p, _ in taken) if parity == EVERY else (pair, EVERY) in taken
             if key in taken or clash:
                 result.problems.append(f"{pair}-я пара указана дважды")
@@ -186,25 +208,34 @@ def fmt_bell(bells: Sequence[tuple[time, time]], pair: int) -> str:
     return "—"
 
 
-_HOURS_LINE = re.compile(r"^(.*?)[\s:=\-–—]+(\d{1,4}|-)\s*(?:ч|час\w*)?\.?$", re.IGNORECASE)
+_HOURS_LINE = re.compile(r"^(.*?)[\s:=\-–—]+(\d{1,4}(?:\s*/\s*\d{1,4})?|-)\s*(?:ч|час\w*)?\.?$", re.IGNORECASE)
 
 
-def parse_hours(text: str, subjects: Sequence[Subject]) -> tuple[dict[int, int | None], list[str]]:
-    """Часы по предметам: «72 54 - 36» по порядку списка или «Матан 72» ⏎ «Физика 54». 0 — стереть."""
-    result: dict[int, int | None] = {}
+def _hours_value(token: str) -> tuple[int | None, int | None] | None:
+    """«72» → (72, None), «72/16» → (72, 16): из 72 часов 16 — на ЛР и ПР. None — слишком много."""
+    total, _, labs = token.partition("/")
+    hours, lab = int(total), int(labs) if labs else None
+    if hours > MAX_HOURS or (lab is not None and lab > hours):
+        return None
+    return hours or None, lab
+
+
+def parse_hours(text: str, subjects: Sequence[Subject]) -> tuple[dict[int, tuple[int | None, int | None]], list[str]]:
+    """Часы: «72 54 - 36» по порядку или «Матан 72» ⏎ «Физика 54/16» (из них 16 на ЛР и ПР). 0 — стереть."""
+    result: dict[int, tuple[int | None, int | None]] = {}
     problems: list[str] = []
     if not re.search(r"[^\W\d_]", text):
-        tokens = re.findall(r"\d+|-", text)
+        tokens = re.findall(r"\d+(?:\s*/\s*\d+)?|-", text)
         if len(tokens) > len(subjects):
             problems.append(f"чисел больше, чем предметов ({len(subjects)})")
         for subject, token in zip(subjects, tokens, strict=False):
             if token == "-":
                 continue
-            value = int(token)
-            if value > MAX_HOURS:
-                problems.append(f"{token} — слишком много часов")
+            value = _hours_value(token.replace(" ", ""))
+            if value is None:
+                problems.append(f"{token} — так не бывает (часов слишком много или ЛР больше всего)")
                 continue
-            result[subject.id] = value or None
+            result[subject.id] = value
         return result, problems
     for raw in re.split(r"[\n,;]+", text):
         part = raw.strip()
@@ -220,11 +251,11 @@ def parse_hours(text: str, subjects: Sequence[Subject]) -> tuple[dict[int, int |
             continue
         if m.group(2) == "-":
             continue
-        value = int(m.group(2))
-        if value > MAX_HOURS:
-            problems.append(f"«{part[:30]}» — слишком много часов")
+        value = _hours_value(m.group(2).replace(" ", ""))
+        if value is None:
+            problems.append(f"«{part[:30]}» — так не бывает (часов слишком много или ЛР больше всего)")
             continue
-        result[subject.id] = value or None
+        result[subject.id] = value
     return result, problems
 
 
@@ -236,6 +267,8 @@ class Slot:
     pair: int
     subject_id: int | None
     status: str  # "plan" — по расписанию, "changed" — замена, "cancelled" — пару убрали
+    kind: str = ""  # lab / prac — лабораторная или практическая
+    subgroup: int = 0
 
 
 def default_start(term: int | None, created: date, previous_holidays_end: date | None = None) -> date:
@@ -259,6 +292,7 @@ class Timetable:
     session: tuple[date, date] | None = None
     holidays: tuple[date, date] | None = None
     practices: Sequence[tuple[date, date, int]] = ()  # (с, по, предмет-практика): пар в эти дни нет
+    subgroup: int = 0  # моя подгруппа: пары другой подгруппы не показываем и не считаем
 
     def practice_on(self, day: date) -> tuple[date, date, int] | None:
         return next((p for p in self.practices if p[0] <= day <= p[1]), None)
@@ -295,9 +329,11 @@ class Timetable:
     def planned(self, day: date) -> list[Slot]:
         parity = self.week_parity(day)
         found = [
-            Slot(x.pair, x.subject_id, "plan")
+            Slot(x.pair, x.subject_id, "plan", x.kind, x.subgroup)
             for x in self.lessons
-            if x.weekday == day.weekday() and x.parity in (EVERY, parity)
+            if x.weekday == day.weekday()
+            and x.parity in (EVERY, parity)
+            and not (self.subgroup and x.subgroup and x.subgroup != self.subgroup)
         ]
         return sorted(found, key=lambda s: s.pair)
 
@@ -313,15 +349,17 @@ class Timetable:
         changed = self.changes.get(day)
         if changed is None:
             return [] if self.practice_on(day) is not None else self.planned(day)
-        plan = {s.pair: s.subject_id for s in self.planned(day)}
+        planned = {s.pair: s for s in self.planned(day)}
+        plan = {pair: s.subject_id for pair, s in planned.items()}
         given = {c.pair: c.subject_id for c in changed if c.pair > 0}
         slots = []
         for pair in sorted(set(plan) | set(given)):
             if pair in given and given[pair] is not None:
-                status = "plan" if plan.get(pair) == given[pair] else "changed"
-                slots.append(Slot(pair, given[pair], status))
+                same = plan.get(pair) == given[pair]
+                kind = planned[pair].kind if same else ""
+                slots.append(Slot(pair, given[pair], "plan" if same else "changed", kind))
             elif with_cancelled and plan.get(pair) is not None:
-                slots.append(Slot(pair, plan[pair], "cancelled"))
+                slots.append(Slot(pair, plan[pair], "cancelled", planned[pair].kind))
         return slots
 
     def end_bound(self) -> date:
@@ -329,15 +367,15 @@ class Timetable:
             return self.session[0] - timedelta(days=1)
         return self.start + timedelta(days=HORIZON_DAYS)
 
-    def occurrences(self, sid: int) -> Iterator[tuple[date, int]]:
-        """Все пары предмета за семестр: (дата, номер пары) по порядку."""
+    def occurrences(self, sid: int) -> Iterator[tuple[date, Slot]]:
+        """Все пары предмета за семестр: (дата, пара) по порядку."""
         day = self.start
         last = self.end_bound()
         while day <= last:
             if self.is_study_day(day) or day in self.changes:
                 for slot in self.day(day):
                     if slot.subject_id == sid:
-                        yield day, slot.pair
+                        yield day, slot
             day += timedelta(days=1)
 
     def is_past(self, day: date, pair: int, now: datetime) -> bool:
@@ -359,6 +397,9 @@ class Progress:
     hours: int | None
     end: date | None  # пара, на которой наберутся все часы
     short_by: int = 0  # сколько часов не влезает в расписание до сессии
+    lab_held: int = 0  # прошло пар ЛР/ПР (если в расписании они отмечены)
+    lab_planned: int = 0
+    lab_hours: int | None = None
 
     @property
     def hours_done(self) -> int:
@@ -381,8 +422,14 @@ def progress(table: Timetable, subject: Subject, now: datetime) -> Progress:
     last = nxt = None
     end = None
     need = -(-subject.hours // PAIR_HOURS) if subject.hours else None
-    for day, pair in table.occurrences(subject.id):
+    lab_held = lab_planned = 0
+    for day, slot in table.occurrences(subject.id):
+        pair = slot.pair
         planned += 1
+        if slot.kind:
+            lab_planned += 1
+            if table.is_past(day, pair, now):
+                lab_held += 1
         if need is not None and planned == need:
             end = day
         if table.is_past(day, pair, now):
@@ -394,7 +441,7 @@ def progress(table: Timetable, subject: Subject, now: datetime) -> Progress:
     short_by = 0
     if need is not None and planned < need:
         short_by = (need - planned) * PAIR_HOURS
-    return Progress(held, planned, last, nxt, subject.hours, end, short_by)
+    return Progress(held, planned, last, nxt, subject.hours, end, short_by, lab_held, lab_planned, subject.lab_hours)
 
 
 def week_of(day: date) -> tuple[date, date]:

@@ -178,6 +178,14 @@ MIGRATIONS: list[str] = [
     ALTER TABLE subjects ADD COLUMN practice_grade INTEGER;          -- отметка за практику
     ALTER TABLE subjects ADD COLUMN practice_mode TEXT NOT NULL DEFAULT 'mark';  -- mark — отметкой, credit — «зачтено»
     """,
+    # v6: лабораторные и практические занятия — отдельной строкой учебного плана, часто по подгруппам
+    # (пост. Минобразования № 272: группу можно делить на подгруппы от 8 человек). Одна ЛР — 2 часа.
+    """
+    ALTER TABLE subjects ADD COLUMN lab_hours INTEGER;                 -- из них часов на ЛР и ПР
+    ALTER TABLE lessons ADD COLUMN kind TEXT NOT NULL DEFAULT '';      -- '' — обычная пара, lab — ЛР, prac — ПР
+    ALTER TABLE lessons ADD COLUMN subgroup INTEGER NOT NULL DEFAULT 0;  -- 0 — вся группа, 1/2 — подгруппа
+    ALTER TABLE users ADD COLUMN subgroup INTEGER NOT NULL DEFAULT 0;    -- моя подгруппа; 0 — не делимся
+    """,
 ]
 
 

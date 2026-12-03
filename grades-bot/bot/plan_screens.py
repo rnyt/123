@@ -26,6 +26,8 @@ from .schedule import (
     DEFAULT_BELLS,
     EVEN,
     EVERY,
+    KIND_ICON,
+    KIND_LABEL,
     ODD,
     PAIR_HOURS,
     PARITY_LABEL,
@@ -45,12 +47,24 @@ FORMAT_HELP = [
     "• <code>Физика/ТОЭ</code> — числитель (верх) Физика, знаменатель (низ) ТОЭ; "
     "<code>-/ТОЭ</code> — только по знаменателю;",
     "• можно с номером: <code>3 Физика</code>;",
+    "• <code>Физика лр</code> — лабораторная, <code>Физика пр</code> — практическая; "
+    "<code>Физика лр2</code> — ЛР только у 2-й подгруппы;",
     "• названия можно сокращать, как при вводе оценок.",
 ]
 
 
-def _slot_line(table: Timetable, names: dict[int, str], pair: int, sid: int | None, status: str) -> str:
-    name = esc(names.get(sid or 0, "?"))
+def kind_tag(kind: str, subgroup: int = 0) -> str:
+    """« 🔬 ЛР (2 подгр.)» — для лабораторных и практических."""
+    if not kind:
+        return ""
+    tag = f" {KIND_ICON[kind]} {KIND_LABEL[kind]}"
+    return tag + (f" ({subgroup} подгр.)" if subgroup else "")
+
+
+def _slot_line(
+    table: Timetable, names: dict[int, str], pair: int, sid: int | None, status: str, kind: str = "", sub: int = 0
+) -> str:
+    name = esc(names.get(sid or 0, "?")) + kind_tag(kind, sub)
     when = fmt_bell(table.bells, pair)
     if status == "changed":
         return f"{pair}. {when} · 🔁 <b>{name}</b> <i>(замена)</i>"
@@ -70,7 +84,7 @@ def day_lines(table: Timetable, names: dict[int, str], day: date) -> list[str]:
         if day < table.start:
             return [f"<i>Занятия начнутся {fmt_day(table.start)}.</i>"]
         return ["Пар нет 🎉"]
-    return [_slot_line(table, names, s.pair, s.subject_id, s.status) for s in slots]
+    return [_slot_line(table, names, s.pair, s.subject_id, s.status, s.kind, s.subgroup) for s in slots]
 
 
 def week_offset(day: date, today: date) -> int:
@@ -119,7 +133,8 @@ async def plan_screen(repo: Repo, user: User, offset: int = 0, notice: str | Non
         rows.append([btn("✏️ Изменить расписание", Plan(a="edit"))])
     rows.append([btn("➕ Предмет", Nav(to="add_subj")), btn("🔔 Время пар", Plan(a="bells"))])
     rows.append([btn("⏱ Часы предметов", Plan(a="hours")), btn("📅 Начало занятий", Plan(a="start"))])
-    rows.append([btn("🏭 Практика", Prc(a="list"))])
+    sub = f"{user.subgroup}-я" if user.subgroup else "не делимся"
+    rows.append([btn("🏭 Практика", Prc(a="list")), btn(f"👥 Подгруппа: {sub}", Plan(a="subgr", v=offset))])
     rows.append([btn("⬅️ Меню", Nav(to="main"))])
     return Screen(with_notice(notice, lines), markup(rows))
 
@@ -131,18 +146,17 @@ def week_lines(table: Timetable, subjects: Sequence[Subject]) -> list[str]:
         items = [x for x in table.lessons if x.weekday == wd]
         if not items and wd >= STUDY_DAYS:
             continue
-        pairs: dict[int, dict[int, int]] = {}
+        pairs: dict[int, dict[int, str]] = {}
         for x in items:
-            pairs.setdefault(x.pair, {})[x.parity] = x.subject_id
+            suffix = f" {KIND_LABEL[x.kind].lower()}{x.subgroup or ''}" if x.kind else ""
+            pairs.setdefault(x.pair, {})[x.parity] = esc(names.get(x.subject_id, "?")) + suffix
         parts = []
         for pair in sorted(pairs):
             by = pairs[pair]
             if EVERY in by:
-                parts.append(f"{pair}. {esc(names.get(by[EVERY], '?'))}")
+                parts.append(f"{pair}. {by[EVERY]}")
             else:
-                odd = esc(names.get(by.get(ODD, 0), "-")) if ODD in by else "-"
-                even = esc(names.get(by.get(EVEN, 0), "-")) if EVEN in by else "-"
-                parts.append(f"{pair}. {odd} / {even}")
+                parts.append(f"{pair}. {by.get(ODD, '-')} / {by.get(EVEN, '-')}")
         lines.append(f"<b>{WEEKDAYS[wd]}</b>: " + (" · ".join(parts) if parts else "—"))
     return lines
 
@@ -163,7 +177,9 @@ def _dated_week(table: Timetable, subjects: Sequence[Subject], monday: date, tod
             body = f"🏭 {esc(names.get(practice[2], 'практика'))}"
         elif slots:
             body = " · ".join(
-                f"{x.pair}. {esc(names.get(x.subject_id or 0, '?'))}" + (" 🔁" if x.status == "changed" else "")
+                f"{x.pair}. {esc(names.get(x.subject_id or 0, '?'))}"
+                + (f" {KIND_ICON[x.kind]}" if x.kind else "")
+                + (" 🔁" if x.status == "changed" else "")
                 for x in slots
             )
         elif table.session and day >= table.session[0]:
@@ -347,11 +363,14 @@ async def hours_screen(repo: Repo, user: User, notice: str | None = None, onboar
     ]
     for n, s in enumerate(subjects, start=1):
         value = f"<b>{s.hours} ч</b>" if s.hours else "<i>не указано</i>"
+        if s.hours and s.lab_hours:
+            value += f", из них ЛР и ПР {s.lab_hours} ч"
         lines.append(f"{n}. {esc(label(s, 30))} — {value}")
     first = typed(subjects[0]) if subjects else "Матан"
     lines += [
         "",
         "Отправь часы по порядку списка: <code>72 54 - 36</code> (<code>-</code> — пропустить)",
+        "Если в плане отдельно часы на лабораторные и практические — через «/»: <code>72/16</code>.",
         f"или по названиям: <code>{esc(first)} 72</code> — каждый с новой строки. <code>0</code> — стереть.",
     ]
     if onboarding:
@@ -425,6 +444,7 @@ def subject_hours_prompt(subject: Subject) -> Screen:
         "",
         f"Сейчас: <b>{current}</b>",
         f"Отправь число часов по учебному плану за семестр (пара — {PAIR_HOURS} часа). <code>0</code> — стереть.",
+        "Если в плане отдельно часы на лабораторные и практические — через «/»: <code>72/16</code>.",
     ]
     return Screen("\n".join(lines), markup([[btn("⬅️ Отмена", Subj(a="cfg", id=subject.id))]]))
 

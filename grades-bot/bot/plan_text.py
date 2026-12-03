@@ -13,7 +13,21 @@ from . import clock
 from .dates import fmt_day, to_date
 from .logic import DAY_FORMS, display_name, local_dt, plural, truncate
 from .models import PRACTICE_LABEL, Subject, User
-from .schedule import EVEN, EVERY, ODD, PARITY_LABEL, WEEKDAYS, Progress, Timetable, fmt_when, progress, week_of
+from .schedule import (
+    EVEN,
+    EVERY,
+    KIND_ICON,
+    KIND_LABEL,
+    ODD,
+    PAIR_HOURS,
+    PARITY_LABEL,
+    WEEKDAYS,
+    Progress,
+    Timetable,
+    fmt_when,
+    progress,
+    week_of,
+)
 
 
 def esc(value: object) -> str:
@@ -22,6 +36,7 @@ def esc(value: object) -> str:
 
 PAIR_FORMS = ("пара", "пары", "пар")
 HOUR_FORMS = ("час", "часа", "часов")
+WORK_FORMS = ("работа", "работы", "работ")
 
 
 def label(s: Subject, limit: int = 22) -> str:
@@ -140,6 +155,8 @@ def weekly_line(table: Timetable, subject: Subject) -> str | None:
     items = []
     for x in sorted((x for x in table.lessons if x.subject_id == subject.id), key=lambda x: (x.weekday, x.pair)):
         suffix = {ODD: " (числ.)", EVEN: " (знам.)"}.get(x.parity, "")
+        if x.kind:
+            suffix += f" {KIND_ICON[x.kind]} {KIND_LABEL[x.kind]}" + (f" {x.subgroup} подгр." if x.subgroup else "")
         items.append(f"{WEEKDAYS[x.weekday].lower()} {x.pair}-я{suffix}")
     return "🗓 Пары: " + ", ".join(items) if items else None
 
@@ -153,6 +170,17 @@ def progress_lines(p: Progress, today: date, weekly: str | None) -> list[str]:
             lines.append(f"⏱ Прошло ~{p.hours_done} из {p.hours} ч · осталось ~{plural(p.left_pairs or 0, PAIR_FORMS)}")
     else:
         lines.append(f"⏱ Прошло ~{plural(p.held, PAIR_FORMS)} ({p.hours_done} ч) · часы по плану можно указать в ⚙️")
+    if p.lab_planned and p.lab_hours and p.lab_held * PAIR_HOURS >= p.lab_hours:
+        lines.append(f"🔬 Все {p.lab_hours} ч ЛР и ПР уже прошли (примерно)")
+    elif p.lab_planned:
+        lab = f"🔬 ЛР и ПР: прошло ~{p.lab_held * PAIR_HOURS} ч"
+        if p.lab_hours:
+            left = max(p.lab_hours - p.lab_held * PAIR_HOURS, 0)
+            lab += f" из {p.lab_hours} · осталось ~{plural(-(-left // PAIR_HOURS), WORK_FORMS)} по {PAIR_HOURS} ч"
+        lines.append(lab)
+    elif p.lab_hours:
+        works = plural(-(-p.lab_hours // PAIR_HOURS), WORK_FORMS)
+        lines.append(f"🔬 ЛР и ПР по плану: {p.lab_hours} ч ≈ {works} по {PAIR_HOURS} ч")
     when = [f"была {fmt_when(p.last, today)}"] if p.last else []
     if p.next and not p.finished:
         when.append(f"следующая {fmt_when(p.next, today)}")

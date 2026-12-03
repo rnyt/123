@@ -80,6 +80,7 @@ class User(Row):
     final_mode: str
     calc_mode: str
     bells: str | None = None  # своё время пар: «08:30-10:00,10:10-11:40»; None — стандартное
+    subgroup: int = 0  # моя подгруппа на ЛР и ПР; 0 — группу не делят
 
     BOOL = frozenset({"onboarded", "skip_sunday", "works_reminders", "clean_chat", "blocked"})
 
@@ -143,6 +144,7 @@ class Subject(Row):
     practice_end: str | None = None
     practice_grade: int | None = None  # отметка за практику от руководителя практики
     practice_mode: str = PRACTICE_MARK  # mark — отметкой, credit — «зачтено / не зачтено»
+    lab_hours: int | None = None  # из часов предмета — на лабораторные и практические занятия
 
     BOOL = frozenset({"credit", "project", "general"})
     NULLABLE_BOOL = frozenset({"credit"})
@@ -216,6 +218,8 @@ class Lesson(Row):
     weekday: int
     pair: int
     parity: int
+    kind: str = ""  # "" — обычная пара, lab — лабораторная, prac — практическая
+    subgroup: int = 0  # 0 — вся группа, 1/2 — подгруппа
 
 
 @dataclass(slots=True)

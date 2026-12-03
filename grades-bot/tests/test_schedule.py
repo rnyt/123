@@ -20,6 +20,7 @@ from bot.schedule import (
     parse_hours,
     parse_week,
     progress,
+    split_kind,
 )
 from tests.conftest import onboard
 from tests.harness import Client
@@ -42,8 +43,8 @@ SUBJECTS = [
 ]
 
 
-def lesson(sid: int, wd: int, pair: int, parity: int = EVERY) -> Lesson:
-    return Lesson(id=0, subject_id=sid, weekday=wd, pair=pair, parity=parity)
+def lesson(sid: int, wd: int, pair: int, parity: int = EVERY, kind: str = "", subgroup: int = 0) -> Lesson:
+    return Lesson(id=0, subject_id=sid, weekday=wd, pair=pair, parity=parity, kind=kind, subgroup=subgroup)
 
 
 # ---------------------------------------------------------------- разбор
@@ -79,9 +80,11 @@ def test_parse_bells_and_hours() -> None:
     assert parse_bells("9:40-11:10, 8:00-9:30") is None  # не по порядку
     assert parse_bells("пары с утра") is None
     hours, problems = parse_hours("72 54 - 0", SUBJECTS)
-    assert hours == {1: 72, 2: 54, 4: None} and problems == []
+    assert hours == {1: (72, None), 2: (54, None), 4: (None, None)} and problems == []
     hours, problems = parse_hours("Матан 72\nТОЭ: 90 ч\nхимия 10", SUBJECTS)
-    assert hours == {1: 72, 3: 90} and any("химия" in x for x in problems)
+    assert hours == {1: (72, None), 3: (90, None)} and any("химия" in x for x in problems)
+    hours, problems = parse_hours("72/16 54", SUBJECTS)
+    assert hours == {1: (72, 16), 2: (54, None)} and problems == []
 
 
 def test_default_start() -> None:
@@ -461,3 +464,64 @@ async def test_onboarding_asks_which_week_it_is(env) -> None:
     assert "Сейчас: Неделя 30.11–06.12 — <b>знаменатель (низ)</b>. Так?" in c.text
     await c.press("Сейчас числитель (верх)")
     assert "Неделя 30.11–06.12 — <b>числитель (верх)</b>" in c.text and "Шаг 5 из 6" in c.text
+
+
+# ---------------------------------------------------------------- лабораторные и подгруппы
+
+
+def test_lab_and_practical_marks_in_schedule_text() -> None:
+    assert split_kind("Физика лр2") == ("Физика", "lab", 2)
+    assert split_kind("ОАиП (пр 1 подгр.)") == ("ОАиП", "prac", 1)
+    assert split_kind("Физика (лаб)") == ("Физика", "lab", 0)
+    assert split_kind("лр") == ("лр", "", 0)  # одно слово — не метка
+    p = parse_day("матан, физ лр1/физ лр2, тоэ пр", SUBJECTS)
+    assert p.problems == []
+    assert p.entries == [(1, EVERY, 1), (2, ODD, 2), (2, EVEN, 2), (3, EVERY, 3)]
+    assert p.kinds == {(2, ODD): ("lab", 1), (2, EVEN): ("lab", 2), (3, EVERY): ("prac", 0)}
+
+
+def test_subgroup_hides_other_labs_and_counts_lab_hours() -> None:
+    lessons = [lesson(2, 0, 1), lesson(2, 2, 2, kind="lab", subgroup=1), lesson(2, 2, 3, kind="lab", subgroup=2)]
+    common = dict(changes={}, start=date(2026, 9, 1))
+    wed = date(2026, 11, 11)
+    assert [s.pair for s in Timetable(lessons=lessons, **common).day(wed)] == [2, 3]  # не делимся — видно всё
+    t = Timetable(lessons=lessons, subgroup=2, **common)
+    assert [(s.pair, s.kind, s.subgroup) for s in t.day(wed)] == [(3, "lab", 2)]
+    physics = subj(2, "Физика", hours=90)
+    physics.lab_hours = 30
+    p = progress(t, physics, datetime(2026, 11, 11, 15, 0, tzinfo=MINSK))
+    assert p.lab_held == 11 and p.lab_hours == 30  # среды с 02.09 по 11.11
+
+
+async def test_labs_in_bot_hours_and_subgroup_button(env) -> None:
+    c: Client = env.client
+    await onboard(c, hours="72 54/16 - 36", schedule="Пн: матан, физ лр1\nСр: физ")
+    await c.send("физ")
+    assert "🔬 ЛР" in c.text and "из них ЛР и ПР" not in c.text
+    assert "🔬 Все 16 ч ЛР и ПР уже прошли" in c.text  # с 07.09 прошло 10 понедельников
+    await c.press("⬅️ Меню") if "⬅️ Меню" in c.labels else None
+    await c.send("/start")
+    await c.press("🗓 Расписание")
+    await c.press("👥 Подгруппа: не делимся")
+    assert "1-й подгруппе" in c.text and "👥 Подгруппа: 1-я" in c.labels
+    await c.press("👥 Подгруппа: 1-я")
+    assert "👥 Подгруппа: 2-я" in c.labels
+    await c.press("📅 Вся неделя")
+    assert (
+        "<b>Пн 09.11</b>: 1. Высшая математика" in c.text
+        and "2. Физика" not in c.text.split("Пн 09.11")[1].split("\n")[0]
+    )
+    await c.press("Изменить")
+    assert "физика лр1" in c.text.lower()
+
+
+async def test_hours_with_labs_from_subject_settings(env) -> None:
+    c: Client = env.client
+    await onboard(c)
+    await c.send("физ")
+    await c.press("⚙️ Предмет")
+    await c.press("⏱ Часы")
+    await c.send("54/16")
+    assert "⏱ Часы: 54 ч, из них ЛР и ПР 16 ч" in c.text
+    await c.press("Назад")
+    assert "🔬 ЛР и ПР по плану: 16 ч ≈ 8 работ по 2 ч" not in c.text  # без расписания — только часы

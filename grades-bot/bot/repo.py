@@ -30,7 +30,7 @@ from .schedule import Timetable, default_start, load_bells
 _USER_FIELDS = {
     "name", "username", "onboarded", "scale", "pass_mark", "semester_id", "remind_every", "remind_time",
     "skip_sunday", "works_reminders", "tz", "clean_chat", "panel_msg_id", "last_data_at",
-    "last_reminded_at", "snooze_until", "blocked", "final_mode", "calc_mode", "bells",
+    "last_reminded_at", "snooze_until", "blocked", "final_mode", "calc_mode", "bells", "subgroup",
 }  # fmt: skip
 _SEMESTER_FIELDS = {
     "title", "course", "term", "session_start", "session_end", "holidays_start", "holidays_end",
@@ -38,7 +38,7 @@ _SEMESTER_FIELDS = {
 }  # fmt: skip
 _SUBJECT_FIELDS = {
     "name", "short", "okr_count", "control", "exam_grade", "credit", "project", "project_grade", "general",
-    "prev_marks", "hours", "practice", "practice_start", "practice_end", "practice_grade", "practice_mode",
+    "prev_marks", "hours", "lab_hours", "practice", "practice_start", "practice_end", "practice_grade", "practice_mode",
 }  # fmt: skip
 HAS_LETTERS = re.compile(r"[^\W\d_]")
 
@@ -263,8 +263,16 @@ class Repo:
     async def _own_subject_ids(self, user: User) -> set[int]:
         return {s.id for s in await self.list_subjects(user.id, user.semester_id)}
 
-    async def set_lessons(self, user: User, days: dict[int, Sequence[tuple[int, int, int]]]) -> int:
-        """Заменить пары в указанных днях недели: {день: [(пара, неделя, предмет)]}. Возвращает число пар."""
+    async def set_lessons(
+        self,
+        user: User,
+        days: dict[int, Sequence[tuple[int, int, int]]],
+        kinds: dict[int, dict[tuple[int, int], tuple[str, int]]] | None = None,
+    ) -> int:
+        """Заменить пары в указанных днях недели: {день: [(пара, неделя, предмет)]}. Возвращает число пар.
+
+        kinds: {день: {(пара, неделя): (ЛР/ПР, подгруппа)}} — для лабораторных и практических по подгруппам.
+        """
         own = await self._own_subject_ids(user)
         count = 0
         async with self.tx() as db:
@@ -273,13 +281,15 @@ class Repo:
                     "DELETE FROM lessons WHERE user_id = ? AND semester_id = ? AND weekday = ?",
                     (user.id, user.semester_id, weekday),
                 )
+                extra = (kinds or {}).get(weekday, {})
                 for pair, parity, sid in entries:
                     if sid not in own:
                         continue
+                    kind, subgroup = extra.get((pair, parity), ("", 0))
                     await db.execute(
-                        "INSERT INTO lessons (user_id, semester_id, subject_id, weekday, pair, parity)"
-                        " VALUES (?, ?, ?, ?, ?, ?)",
-                        (user.id, user.semester_id, sid, weekday, pair, parity),
+                        "INSERT INTO lessons (user_id, semester_id, subject_id, weekday, pair, parity, kind, subgroup)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (user.id, user.semester_id, sid, weekday, pair, parity, kind, subgroup),
                     )
                     count += 1
         return count
@@ -323,7 +333,10 @@ class Repo:
             user, added[0].id, practice=kind, practice_start=start.isoformat(), practice_end=end.isoformat()
         )
 
-    async def set_hours(self, user: User, hours: dict[int, int | None]) -> int:
+    async def set_hours(
+        self, user: User, hours: dict[int, int | None], labs: dict[int, int | None] | None = None
+    ) -> int:
+        """Часы по учебному плану; labs — из них на ЛР и ПР (только для указанных предметов)."""
         own = await self._own_subject_ids(user)
         async with self.tx() as db:
             for sid, value in hours.items():
@@ -331,6 +344,10 @@ class Repo:
                     await db.execute(
                         "UPDATE subjects SET hours = ? WHERE id = ? AND user_id = ?", (value, sid, user.id)
                     )
+                    if labs is not None and sid in labs:
+                        await db.execute(
+                            "UPDATE subjects SET lab_hours = ? WHERE id = ? AND user_id = ?", (labs[sid], sid, user.id)
+                        )
         return sum(1 for sid in hours if sid in own)
 
     async def timetable(self, user: User) -> Timetable | None:
@@ -353,6 +370,7 @@ class Repo:
             start=await self.study_start(user, semester),
             bells=load_bells(user.bells),
             flip=semester.week_flip,
+            subgroup=user.subgroup,
             session=_range(semester.session_start, semester.session_end),
             holidays=_range(semester.holidays_start, semester.holidays_end),
         )

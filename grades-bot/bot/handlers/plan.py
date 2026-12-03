@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 
 from aiogram import F, Router
@@ -70,7 +71,7 @@ async def save_week(ctx: Ctx, text: str) -> tuple[bool, str]:
     days = {wd: p.entries for wd, p in parsed.items()}
     notice = []
     if days:
-        count = await ctx.repo.set_lessons(ctx.user, days)
+        count = await ctx.repo.set_lessons(ctx.user, days, {wd: p.kinds for wd, p in parsed.items()})
         notice.append(saved_notice(days, count))
     if problems:
         notice.append(problems_notice(problems))
@@ -84,6 +85,16 @@ async def save_week(ctx: Ctx, text: str) -> tuple[bool, str]:
 async def plan_day(cq: CallbackQuery, callback_data: Plan, ctx: Ctx) -> None:
     await ctx.mode()
     await ctx.show(cq, await ps.plan_screen(ctx.repo, ctx.user, _clamp(callback_data.v)))
+
+
+@router.callback_query(Plan.filter(F.a == "subgr"))
+async def plan_subgroup(cq: CallbackQuery, callback_data: Plan, ctx: Ctx) -> None:
+    """Подгруппа для ЛР/ПР: не делимся → 1-я → 2-я → не делимся."""
+    value = (ctx.user.subgroup + 1) % 3
+    ctx.user = await ctx.repo.update_user(ctx.user.id, subgroup=value)
+    notice = f"👥 Теперь ты в {value}-й подгруппе — чужие ЛР/ПР скрою." if value else "👥 Подгруппы выключены."
+    await ctx.mode()
+    await ctx.show(cq, await ps.plan_screen(ctx.repo, ctx.user, _clamp(callback_data.v), notice))
 
 
 @router.callback_query(Plan.filter(F.a == "week"))
@@ -167,7 +178,7 @@ async def plan_weekday_text(message: Message, ctx: Ctx) -> None:
     if parsed.problems and not parsed.entries:
         await ctx.show(message, await ps.weekday_screen(ctx.repo, ctx.user, wd, problems_notice(parsed.problems)))
         return
-    count = await ctx.repo.set_lessons(ctx.user, {wd: parsed.entries})
+    count = await ctx.repo.set_lessons(ctx.user, {wd: parsed.entries}, {wd: parsed.kinds})
     notice = f"✅ {WEEKDAYS[wd]}: {plural(count, PAIR_FORMS)}"
     if parsed.problems:
         notice += "\n" + problems_notice(parsed.problems)
@@ -291,7 +302,8 @@ async def save_hours(ctx: Ctx, text: str) -> str:
     hours, problems = parse_hours(text, subjects)
     parts = []
     if hours:
-        await ctx.repo.set_hours(ctx.user, hours)
+        labs = {sid: lab for sid, (_, lab) in hours.items() if lab is not None}
+        await ctx.repo.set_hours(ctx.user, {sid: total for sid, (total, _) in hours.items()}, labs)
         parts.append(f"✅ Записал часы: {plural(len(hours), ('предмет', 'предмета', 'предметов'))}")
     if problems:
         parts.append(problems_notice(problems))
@@ -355,16 +367,19 @@ async def subject_hours_text(message: Message, ctx: Ctx) -> None:
     if subject is None:
         await go_main(message, ctx, notice=NOT_FOUND)
         return
-    text = (message.text or "").strip().lower().rstrip(".").removesuffix("ч").removesuffix("часов").strip()
-    if not text.isdigit() or int(text) > MAX_HOURS:
+    text = (message.text or "").strip().lower().rstrip(".").removesuffix("часов").removesuffix("ч").strip()
+    parsed, _ = parse_hours(text, [subject]) if re.fullmatch(r"\d+(?:\s*/\s*\d+)?", text) else ({}, [])
+    if sid not in parsed:
         prompt = ps.subject_hours_prompt(subject)
-        prompt.text = f"⚠️ Нужно число от 0 до {MAX_HOURS}.\n\n" + prompt.text
+        prompt.text = f"⚠️ Нужно число от 0 до {MAX_HOURS}, можно с ЛР: <code>72/16</code>.\n\n" + prompt.text
         await ctx.show(message, prompt)
         return
-    value = int(text) or None
-    await ctx.repo.set_hours(ctx.user, {sid: value})
+    value, lab = parsed[sid]
+    await ctx.repo.set_hours(ctx.user, {sid: value}, {sid: lab} if lab is not None or value is None else None)
     await ctx.mode()
     notice = f"⏱ Часы: {value} ч" if value else "⏱ Часы стёрты"
+    if value and lab:
+        notice += f", из них ЛР и ПР {lab} ч"
     screen = await screens.subject_settings_screen(ctx.repo, ctx.user, sid, notice)
     if screen:
         await ctx.show(message, screen)
