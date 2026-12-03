@@ -18,12 +18,19 @@ from .app import build_dispatcher
 from .commands import setup_bot_profile, setup_menu_button
 from .config import Config, load_config
 from .db import connect
-from .lowmem import is_enabled as low_memory
 from .reminders import reminder_loop
 from .repo import Repo
 from .screens import set_webapp_url
 from .source.sync import site_loop
 from .storage import SQLiteStorage
+
+try:
+    from .lowmem import is_enabled as low_memory
+except ImportError:  # bot/lowmem.py не загрузили на хостинг
+
+    def low_memory() -> bool:
+        return False
+
 
 log = logging.getLogger("bot")
 

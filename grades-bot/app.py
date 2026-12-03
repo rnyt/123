@@ -54,7 +54,11 @@ def enable_low_memory() -> None:
     заменили другим файлом, бот всё равно влезет в 128 МБ.
     """
     path = HERE / "bot" / "lowmem.py"
-    if "bot.lowmem" in sys.modules or not path.is_file():
+    if "bot.lowmem" in sys.modules:
+        return
+    if not path.is_file():
+        say("⚠ Нет файла bot/lowmem.py — папка bot загружена не полностью.")
+        say("   Залей папку bot целиком из архива, иначе бот не влезет в 128 МБ.")
         return
     try:
         spec = importlib.util.spec_from_file_location("bot.lowmem", path)
