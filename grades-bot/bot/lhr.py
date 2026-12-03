@@ -21,6 +21,8 @@ SSH_PORT = 22
 MODES = ("pty", "plain")  # сессия с терминалом (как ssh в консоли) или без — пробуем по очереди
 STEP_WAIT = 30
 URL_WAIT = 60  # сколько ждать адрес после подключения
+CANDIDATE_WAIT = 8  # ссылка нашлась, но не в строке «… tunneled with tls …» — столько ждём настоящую
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07")
 REMOTE_PORT = 80  # localhost.run принимает HTTP на «порт 80» и сам выдаёт HTTPS
 URL_RE = re.compile(r"(?:https://)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.lhr\.(?:life|pro))\b")
 
@@ -55,6 +57,8 @@ def _forward_done(task: asyncio.Future) -> None:
     exc = task.exception()
     if exc is not None:
         log.warning("localhost.run не дал туннель: %s: %s", type(exc).__name__, exc)
+    else:
+        log.info("localhost.run дал туннель")
 
 
 _NO_REPLY = (b"pty-req", b"shell")
@@ -72,6 +76,8 @@ class _AnyListener(dict):
 
     def get(self, key, default=None):
         found = super().get(key)
+        if found is None and not self:
+            log.warning("localhost.run прислал запрос на %s, а туннель ещё не готов", key)
         if found is None and len(self) == 1:
             if not _AnyListener.noted:
                 _AnyListener.noted = True
@@ -141,7 +147,7 @@ async def _session(port: int, on_url: Callable[[str], Awaitable[None]], host: st
         # просьбу только когда сессия (куда он печатает адрес) уже открыта — ждать ответа заранее нельзя.
         conn._remote_listeners = _AnyListener(conn._remote_listeners)
         forward = asyncio.ensure_future(conn.forward_remote_port("localhost", REMOTE_PORT, "127.0.0.1", port))
-        forward.add_done_callback(_forward_done)
+        forward.add_done_callback(_forward_done)  # в лог: дал ли сервер туннель
         lines: asyncio.Queue[str | None] = asyncio.Queue()
         session = asyncio.ensure_future(
             conn.create_session(
@@ -164,26 +170,39 @@ async def _session(port: int, on_url: Callable[[str], Awaitable[None]], host: st
             raise
         log.info("Сессия открыта, жду адрес…")
         shown = 0
+        candidate: str | None = None  # ссылка не из строки «… tunneled …» — ждём, вдруг будет точнее
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + URL_WAIT
         while True:
             if got:
                 line = await lines.get()
             else:
                 try:
-                    line = await asyncio.wait_for(lines.get(), URL_WAIT)
+                    line = await asyncio.wait_for(lines.get(), max(deadline - loop.time(), 0.01))
                 except TimeoutError:
-                    tunnel = "туннель дал" if forward.done() and not forward.cancelled() else "туннель не дал"
-                    raise TimeoutError(f"адрес не прислал за {URL_WAIT} с ({tunnel})") from None
+                    if candidate is None:
+                        tunnel = "туннель дал" if forward.done() and not forward.cancelled() else "туннель не дал"
+                        raise TimeoutError(f"адрес не прислал за {URL_WAIT} с ({tunnel})") from None
+                    line = ""  # строки «tunneled» не было — берём, что нашли
             if line is None:
                 break
-            url = find_url(line)
-            if url and not got:
-                got = True
-                log.info("🌐 Mini App доступно по адресу %s", url)
-                logging.getLogger("asyncssh").setLevel(logging.WARNING)
-                await on_url(url)
-            elif not got and line.strip() and shown < 15:
+            text = _ANSI.sub("", line).strip()
+            if text and shown < 60:
                 shown += 1
-                log.info("localhost.run: %s", line.strip()[:200])
+                log.info("localhost.run: %s", text[:200])
+            if got:
+                continue
+            url = find_url(text)
+            if url and "tunneled" in text:
+                candidate, line = url, ""
+            elif url and candidate is None:
+                candidate = url
+                deadline = loop.time() + CANDIDATE_WAIT
+                continue
+            if candidate and line == "":
+                got = True
+                log.info("🌐 Mini App доступно по адресу %s", candidate)
+                await on_url(candidate)
         log.info("localhost.run закрыл соединение")
     return got
 

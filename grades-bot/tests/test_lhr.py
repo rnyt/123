@@ -73,7 +73,9 @@ def own_address_in_connections(monkeypatch) -> None:
 async def handle_session(process) -> None:
     if FakeLocalhostRun.session_open is not None:
         FakeLocalhostRun.session_open.set()
-    process.stdout.write("\r\n===\r\nabc123.lhr.life tunneled with tls termination, https://abc123.lhr.life\r\n")
+    process.stdout.write("\x1b[1mWelcome!\x1b[0m see https://md11aa.app.lhr.life for help\r\n===\r\n")
+    await asyncio.sleep(0.2)
+    process.stdout.write("abc123.lhr.life tunneled with tls termination, https://abc123.lhr.life\r\n")
     await asyncio.sleep(3600)
 
 
