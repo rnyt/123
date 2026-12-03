@@ -59,7 +59,7 @@ async def test_tunnel_through_fake_localhost_run(monkeypatch) -> None:
         got.set()
 
     async with TestServer(app) as bot_site:
-        task = asyncio.create_task(lhr.run_lhr_tunnel(bot_site.port, on_url, host="127.0.0.1", ssh_port=ssh_port))
+        task = asyncio.create_task(lhr.run_lhr_tunnel(bot_site.port, on_url, host="127.0.0.1", ssh_ports=(ssh_port,)))
         try:
             await asyncio.wait_for(got.wait(), 15)
             assert urls == ["https://abc123.lhr.life"]
@@ -79,11 +79,40 @@ async def test_tunnel_retries_when_server_is_down(monkeypatch) -> None:
         raise AssertionError
 
     await asyncio.wait_for(
-        lhr.run_lhr_tunnel(8080, nothing, host="127.0.0.1", ssh_port=free_port(), delays=(0,), max_runs=2), 20
+        lhr.run_lhr_tunnel(
+            8080, nothing, host="127.0.0.1", ssh_ports=(free_port(), free_port()), delays=(0,), max_runs=2
+        ),
+        20,
     )
 
 
 def test_url_pattern() -> None:
     line = "a1b2c3d4e5f6.lhr.life tunneled with tls termination, https://a1b2c3d4e5f6.lhr.life"
-    assert lhr.URL_RE.search(line).group(0) == "https://a1b2c3d4e5f6.lhr.life"
-    assert lhr.URL_RE.search("go to https://admin.localhost.run/") is None
+    assert lhr.find_url(line) == "https://a1b2c3d4e5f6.lhr.life"
+    assert lhr.find_url('{"address":"x9.lhr.life"}') == "https://x9.lhr.life"
+    assert lhr.find_url("go to https://admin.localhost.run/") is None
+
+
+async def test_no_address_means_reconnect(monkeypatch) -> None:
+    monkeypatch.setattr(lhr, "URL_WAIT", 0.5)
+    monkeypatch.setattr(lhr, "REMOTE_PORT", free_port())
+    key = asyncssh.generate_private_key("ssh-ed25519")
+
+    async def silent(process) -> None:
+        process.stdout.write("Welcome! Please login.\r\n")
+        await asyncio.sleep(3600)
+
+    server = await asyncssh.create_server(
+        FakeLocalhostRun, "127.0.0.1", 0, server_host_keys=[key], process_factory=silent
+    )
+    port = server.sockets[0].getsockname()[1]
+
+    async def nothing(url: str) -> None:
+        raise AssertionError
+
+    try:
+        await asyncio.wait_for(
+            lhr.run_lhr_tunnel(8080, nothing, host="127.0.0.1", ssh_ports=(port,), delays=(0,), max_runs=1), 20
+        )
+    finally:
+        server.close()
