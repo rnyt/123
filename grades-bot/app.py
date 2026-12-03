@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -46,11 +47,42 @@ def install_requirements(missing: str) -> bool:
         return False
 
 
+def enable_low_memory() -> None:
+    """Экономия памяти (~90 МБ) — до импорта aiogram, не завися от bot/__init__.py.
+
+    lowmem.py грузится прямо по пути, без пакета bot: даже если bot/__init__.py случайно
+    заменили другим файлом, бот всё равно влезет в 128 МБ.
+    """
+    path = HERE / "bot" / "lowmem.py"
+    if "bot.lowmem" in sys.modules or not path.is_file():
+        return
+    try:
+        spec = importlib.util.spec_from_file_location("bot.lowmem", path)
+        if spec is None or spec.loader is None:
+            return
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["bot.lowmem"] = module
+        spec.loader.exec_module(module)
+        if not module.enable():
+            say("⚠ Экономия памяти не включилась — бот может не влезть в 128 МБ.")
+    except Exception as exc:  # pragma: no cover - бот всё равно запустится, только тяжелее
+        sys.modules.pop("bot.lowmem", None)
+        say(f"⚠ Экономия памяти не включилась ({exc}) — бот может не влезть в 128 МБ.")
+    init = HERE / "bot" / "__init__.py"
+    try:
+        if "lowmem" not in init.read_text(encoding="utf-8"):
+            say("⚠ Файл bot/__init__.py не тот (похоже, его заменили другим __init__.py).")
+            say("   Верни оригинальный bot/__init__.py из архива с ботом.")
+    except OSError:
+        pass
+
+
 def main() -> None:
     say(f"▶ Запускаю бота оценок · Python {sys.version.split()[0]} · папка {HERE}")
     check_python()
     if deps_dir().is_dir():
         sys.path.insert(1, str(deps_dir()))
+    enable_low_memory()
     try:
         from bot.__main__ import main as run_bot
     except ImportError as exc:

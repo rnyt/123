@@ -83,3 +83,19 @@ def test_import_fits_free_hosting() -> None:
         "print(int(st['VmHWM'].split()[0]) // 1024)"
     )
     assert int(run_python(code)) < 100
+
+
+def test_app_enables_even_with_wrong_package_init(tmp_path: Path) -> None:
+    """app.py включает экономию сам: на хостинге bot/__init__.py могли случайно заменить."""
+    (tmp_path / "bot").mkdir()
+    (tmp_path / "bot" / "lowmem.py").write_bytes((ROOT / "bot" / "lowmem.py").read_bytes())
+    (tmp_path / "bot" / "__init__.py").write_text('"""не тот файл"""\n', encoding="utf-8")
+    (tmp_path / "app.py").write_bytes((ROOT / "app.py").read_bytes())
+    code = (
+        "import sys, app\napp.enable_low_memory()\nimport bot, aiogram\nprint(sys.modules['bot.lowmem'].is_enabled())"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=True
+    )
+    assert result.stdout.strip().endswith("True")
+    assert "bot/__init__.py не тот" in result.stdout
