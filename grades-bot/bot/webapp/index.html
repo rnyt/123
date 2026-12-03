@@ -700,7 +700,7 @@ function siteSheet() {
   }
   // step === "changes"
   return `<h2 style="margin:4px 0">🔁 Замены с сайта</h2>
-    <div class="help" style="margin:0 0 10px">Дай ссылку на файл замен — я буду проверять его каждые 20 минут (с 7 до 22), сам ставить замены для <b>${esc(S.data.site.group || st.group)}</b> и писать в чат. Если группу делят на подгруппы — спрошу, в какой ты, и ЛР это или ПР.</div>
+    <div class="help" style="margin:0 0 10px">${S.data.site.changes_url ? "Ссылка на файл замен" : "Сам рядом с расписанием файл замен не нашёл. Дай ссылку на него"} — я буду проверять его каждые 20 минут (с 7 до 22), сам ставить замены для <b>${esc(S.data.site.group || st.group)}</b> и писать в чат. Если группу делят на подгруппы — спрошу, в какой ты, и ЛР это или ПР.</div>
     <label class="field"><span>Ссылка на замены</span><input type="url" id="chgUrl" value="${esc(st.changesUrl)}" placeholder="https://сайт-колледжа.by/zamena.pdf" autocomplete="off"></label>
     ${st.chgLinks && st.chgLinks.length ? `<div class="list">${st.chgLinks.map((l, i) => row("📄 " + esc(l.title), "", `S.site.changesUrl=S.site.chgLinks[${i}].url;S.site.chgLinks=[];drawSheet()`)).join("")}</div>` : ""}
     <div class="field"><span>Ставить замены самому</span>${toggle(st.auto, "S.site.auto=!S.site.auto;drawSheet()")}</div>
@@ -729,8 +729,8 @@ async function siteApply() {
   const res = await act("site_apply", { url: S.site.url, group: S.site.group, text: val("siteText") });
   if (!res) return;
   if (S.onb) { S.onb.step = "setup"; }
+  if (S.data.site.changes_url) { siteDone(); return; }  // файл замен нашёлся на сайте сам
   S.site.step = "changes";
-  if (S.data.site.changes_url) S.site.changesUrl = S.data.site.changes_url;
   drawSheet();
 }
 async function siteChanges() {

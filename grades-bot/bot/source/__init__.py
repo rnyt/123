@@ -35,7 +35,9 @@ __all__ = [
     "Fetched",
     "SourceError",
     "Week",
+    "changes_candidates",
     "fetch",
+    "find_changes",
     "find_week",
     "group_key",
     "read_changes",
@@ -200,6 +202,38 @@ def read_changes(f: Fetched, today: date) -> tuple[ChangesDoc, list[tuple[str, s
     if kind in ("xls", "doc"):
         raise _old_format(kind)
     raise SourceError("Не понял, что это за файл")
+
+
+# Как обычно называют файл замен рядом с расписанием (…/raspis/raspisanie.pdf → …/raspis/zamena.pdf).
+CHANGES_NAMES = ("zamena", "zameny", "zameni", "zamen", "izmeneniya", "izmenenija", "izmenenia", "changes")
+CHANGES_TITLE = re.compile(r"замен|изменени", re.I)
+
+
+def changes_candidates(schedule_url: str, links: list[tuple[str, str]] = ()) -> list[str]:
+    """Где может лежать файл замен: ссылки со страницы с «замен» в названии, потом соседние файлы."""
+    out = [u for t, u in links if CHANGES_TITLE.search(t) or CHANGES_TITLE.search(u)]
+    base, _, name = schedule_url.rpartition("/")
+    stem, dot, ext = name.rpartition(".")
+    if base.count("/") >= 3 and dot and ext.lower() in ("pdf", "docx", "xlsx"):
+        exts = [ext] + [e for e in ("pdf", "docx", "xlsx") if e != ext.lower()]
+        out += [f"{base}/{n}.{e}" for e in exts[:2] for n in CHANGES_NAMES]
+    seen: set[str] = set()
+    return [u for u in out if u != schedule_url and not (u in seen or seen.add(u))][:12]
+
+
+async def find_changes(
+    schedule_url: str, today: date, links: list[tuple[str, str]] = ()
+) -> tuple[Fetched, ChangesDoc] | None:
+    """Найти файл замен рядом с расписанием: первый, в котором правда есть замены групп."""
+    for url in changes_candidates(schedule_url, links):
+        try:
+            f = await fetch(url)
+            doc, _ = read_changes(f, today)
+        except SourceError:
+            continue
+        if doc.rows:
+            return f, doc
+    return None
 
 
 def _charset(ctype: str) -> str | None:

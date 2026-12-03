@@ -252,8 +252,11 @@ async def test_import_creates_subjects_and_changes_follow_subgroups(env, site) -
         assert "Информационный час" in data["electives"]
         assert "3. Электронные приборы" in data["text"]
 
+        changes = site.pop(CHANGES_URL)  # файла замен рядом нет — сам не найдёт, спросит ссылку
         res = await do("site_apply", url=GRID_URL, group="А-206б")
+        site[CHANGES_URL] = changes
         assert "Расписание А-206б поставлено" in res["notice"] and "Новые предметы" in res["notice"]
+        assert "файл замен" not in res["notice"]
         names = [s["name"] for s in res["state"]["subjects"]]
         assert names[:2] == ["Электронные приборы", "Немецкий язык"] and "Охрана труда" in names
         assert res["state"]["site"] == {
@@ -322,3 +325,65 @@ async def test_site_check_is_quiet_at_night_and_survives_errors(env, site) -> No
     env.clock.set_local(2026, 12, 2, 14, 0)
     assert await sync.check_site(env.bot, env.repo) == 0  # 404 — молча, проверим позже
     assert json.dumps(env.tg.chat(777)) == "{}"
+
+
+def test_changes_candidates_next_to_schedule() -> None:
+    got = source.changes_candidates("https://college.by/raspis/raspisanie.pdf")
+    assert got[0] == "https://college.by/raspis/zamena.pdf" and len(got) <= 12
+    assert "https://college.by/raspis/raspisanie.pdf" not in got
+    links = [("Замены на завтра", "https://college.by/files/z.docx"), ("Расписание", "https://college.by/r.pdf")]
+    assert source.changes_candidates("https://college.by/page", links) == ["https://college.by/files/z.docx"]
+
+
+async def test_changes_found_by_themselves(env, site) -> None:
+    """Расписание поставлено прямой ссылкой на файл — замены рядом бот находит и подключает сам."""
+    from bot.source import sync
+
+    sync._searched.clear()
+    await env.repo.ensure_user(777, "Аня", "anya")
+    env.clock.set_local(2026, 12, 2, 14, 0)
+    app = make_app(env.repo, TOKEN, bot=env.bot)
+    auth = {"Authorization": "tma " + init_data()}
+    async with TestClient(TestServer(app)) as http:
+        resp = await http.post("/api/do", headers=auth, json={"op": "semester", "course": 2, "term": 1})
+        assert resp.status == 200
+        body = {"op": "site_apply", "url": GRID_URL, "group": "А-206б"}
+        res = await (await http.post("/api/do", headers=auth, json=body)).json()
+    assert "Нашёл на сайте файл замен" in res["notice"]
+    assert res["state"]["site"]["changes_url"] == CHANGES_URL
+    msg = list(env.tg.chat(777).values())[-1]
+    assert "Замены на Чт 03.12" in msg.text
+
+
+async def test_site_loop_connects_changes_for_old_setup(env, site) -> None:
+    """Расписание взяли с сайта, когда замен рядом не было, — фоновая проверка подключит их сама, один раз."""
+    from bot.source import sync
+
+    sync._searched.clear()
+    await env.repo.ensure_user(777, "Аня", "anya")
+    env.clock.set_local(2026, 12, 2, 8, 0)
+    changes = site.pop(CHANGES_URL)
+    app = make_app(env.repo, TOKEN, bot=env.bot)
+    auth = {"Authorization": "tma " + init_data()}
+    async with TestClient(TestServer(app)) as http:
+        for body in (
+            {"op": "semester", "course": 2, "term": 1},
+            {"op": "site_apply", "url": GRID_URL, "group": "А-206б"},
+        ):
+            assert (await http.post("/api/do", headers=auth, json=body)).status == 200
+    assert (await env.repo.get_user(777)).chg_url is None
+    site[CHANGES_URL] = changes
+
+    assert await sync.check_site(env.bot, env.repo) == 0  # искали недавно — сайт не дёргаем
+    env.clock.advance(hours=13)  # через 12 часов поищем снова — замены уже выложили
+    assert await sync.check_site(env.bot, env.repo) == 1
+    assert (await env.repo.get_user(777)).chg_url == CHANGES_URL
+    assert "Замены на Чт 03.12" in list(env.tg.chat(777).values())[-1].text
+    sync.CACHE.fetched.clear()
+    assert await sync.check_site(env.bot, env.repo) == 0  # второй раз то же не пишем
+
+    # Выключил замены сам — больше не ищем.
+    await env.repo.update_user(777, chg_url=None, chg_auto=False)
+    sync._searched.clear()
+    assert await sync.check_site(env.bot, env.repo) == 0
+    assert (await env.repo.get_user(777)).chg_url is None

@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
@@ -737,12 +738,17 @@ async def op_site_apply(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
         user, days, {wd: x.kinds for wd, x in parsed.items()}, {wd: x.titles for wd, x in parsed.items()}
     )
     fields: dict[str, Any] = {"src_url": f.url, "src_group": week.group, "src_hash": f.digest, "src_seen": f.digest}
-    if r.bool("changes") and not user.chg_url:
-        guess = r.text("changes_url", "")
-        if guess:
-            fields["chg_url"] = guess
-    await repo.update_user(user.id, **fields)
+    user = await repo.update_user(user.id, **fields)
     notice = f"✅ Расписание {week.group} поставлено — пар: {count}"
+    if not user.chg_url:
+        from ..source.sync import discover_changes
+
+        try:
+            found = await asyncio.wait_for(discover_changes(repo, user, bot, force=True), 30)
+        except Exception:  # noqa: BLE001 — замены не главное, расписание уже стоит
+            found = None
+        if found is not None:
+            notice += "\n🔁 Нашёл на сайте файл замен — буду ставить их сам"
     if created:
         notice += f"\n➕ Новые предметы: {', '.join(created[:12])}" + ("…" if len(created) > 12 else "")
         notice += "\nПереименовать можно в карточке предмета — в расписании имя поменяется само"
@@ -753,12 +759,12 @@ async def op_site_apply(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
 async def op_site_changes(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
     """Настроить замены: ссылка, группа, ставить ли самому. Сразу проверяет файл и ставит замены."""
     from .. import source
-    from ..source.sync import CACHE, apply_changes, changes_message
+    from ..source.sync import connect_changes
 
     url = r.text("url", "")
     auto = r.bool("auto") if r.has("auto") else True
     if not url:
-        await repo.update_user(user.id, chg_url=None, chg_seen=None)
+        await repo.update_user(user.id, chg_url=None, chg_seen=None, chg_auto=False)
         return "🔕 Замены с сайта выключены"
     group = r.text("group", "") or user.src_group or ""
     if not group:
@@ -774,33 +780,9 @@ async def op_site_changes(repo: Repo, user: User, r: Req, bot: Bot | None) -> st
             r.body["_data"] = {"links": _links(links)}
             return "Это страница сайта — выбери на ней файл с заменами"
         raise ApiError("Не нашёл в файле замен ни одной группы. Такой формат я пока не понимаю")
-    CACHE.fetched[f.url] = (clock.now(), f)
-    user = await repo.update_user(user.id, chg_url=f.url, chg_auto=auto, src_group=group)
-    rows = doc.for_group(group)
-    day = f"{WEEKDAYS[doc.day.weekday()]} {doc.day:%d.%m}" if doc.day else "дата не найдена"
-    data: dict[str, Any] = {"day": doc.day.isoformat() if doc.day else None, "groups": doc.groups(), "rows": []}
-    for row in rows:
-        data["rows"].append({"pairs": row.pairs_text, "old": row.old, "new": row.new, "room": row.room})
-    r.body["_data"] = data
-    notice = f"✅ Замены подключены. В файле — {day}, групп: {len(doc.groups())}"
-    if not rows:
-        return notice + f"\nДля {group} замен в этом файле нет"
-    if doc.day is None or doc.day < today:
-        return notice + "\nФайл старый — новые замены поставлю, как только появятся"
-    applied = await apply_changes(repo, user, doc)
-    if applied is not None:
-        await repo.update_user(user.id, chg_seen=f"{doc.day.isoformat()}:{f.digest}:{user.subgroup}")
-        if bot is not None:
-            from ..source.sync import _app, changes_keyboard
-
-            try:
-                await bot.send_message(
-                    user.id, changes_message(applied), reply_markup=changes_keyboard(applied, _app())
-                )
-            except Exception:  # noqa: BLE001 — сообщение в чат не главное
-                pass
-        return notice + "\n" + "\n".join(applied.lines[:6])
-    return notice
+    done = await connect_changes(repo, user, f, doc, group, auto, bot)
+    r.body["_data"] = done.data
+    return done.notice
 
 
 @op("site_off")

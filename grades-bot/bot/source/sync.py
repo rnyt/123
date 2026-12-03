@@ -49,10 +49,26 @@ def _local_now(user: User) -> datetime:
 # ---------------------------------------------------------------- сопоставление названий
 
 
+# Одно и то же, а по буквам не похоже: «Физ-ра» в заменах = «ФКиЗ» в расписании.
+_SAME = (
+    {"фкиз", "физ ра", "физра", "физкультура", "физ культура", "физическая культура", "физическая культура и здоровье"},
+)
+
+
+def _same_group(name: str) -> set[str]:
+    q = norm(name)
+    return next((g for g in _SAME if q in g), set())
+
+
 def find_subject(name: str, subjects: list[Subject]) -> Subject | None:
     """Предмет пользователя для названия из файла: «Бел.лит» → «Белорусская литература»."""
     if not name.strip():
         return None
+    same = _same_group(name)
+    if same:
+        hits = [s for s in subjects if norm(s.name) in same or (s.short and norm(s.short) in same)]
+        if len(hits) == 1:
+            return hits[0]
     found = match_subjects(name, subjects)
     if len(found) == 1:
         return found[0]
@@ -290,6 +306,63 @@ async def sync_changes(repo: Repo, user: User, force: bool = False) -> Applied |
     return applied
 
 
+@dataclass(slots=True)
+class Connected:
+    notice: str
+    data: dict
+    user: User
+
+
+async def connect_changes(
+    repo: Repo, user: User, f: source.Fetched, doc: ChangesDoc, group: str, auto: bool, bot: Bot | None
+) -> Connected:
+    """Запомнить файл замен и сразу поставить свежие замены (и написать о них в чат)."""
+    CACHE.fetched[f.url] = (clock.now(), f)
+    user = await repo.update_user(user.id, chg_url=f.url, chg_auto=auto, src_group=group)
+    today = _local_now(user).date()
+    rows = doc.for_group(group)
+    day = f"{WEEKDAYS[doc.day.weekday()]} {doc.day:%d.%m}" if doc.day else "дата не найдена"
+    data: dict = {"day": doc.day.isoformat() if doc.day else None, "groups": doc.groups(), "rows": []}
+    for row in rows:
+        data["rows"].append({"pairs": row.pairs_text, "old": row.old, "new": row.new, "room": row.room})
+    notice = f"✅ Замены подключены. В файле — {day}, групп: {len(doc.groups())}"
+    if not rows:
+        return Connected(notice + f"\nДля {group} замен в этом файле нет", data, user)
+    if doc.day is None or doc.day < today:
+        return Connected(notice + "\nФайл старый — новые замены поставлю, как только появятся", data, user)
+    if not auto:
+        return Connected(notice, data, user)
+    applied = await apply_changes(repo, user, doc)
+    if applied is None:
+        return Connected(notice, data, user)
+    user = await repo.update_user(user.id, chg_seen=f"{doc.day.isoformat()}:{f.digest}:{user.subgroup}")
+    if bot is not None:
+        try:
+            await notify(bot, user, changes_message(applied), changes_keyboard(applied, _app()))
+        except Exception:  # noqa: BLE001 — сообщение в чат не главное
+            log.warning("Не отправил замены %s", user.id, exc_info=True)
+    return Connected(notice + "\n" + "\n".join(applied.lines[:6]), data, user)
+
+
+_searched: dict[int, float] = {}  # кому и когда искали файл замен рядом с расписанием
+
+
+async def discover_changes(repo: Repo, user: User, bot: Bot | None, force: bool = False) -> Connected | None:
+    """Расписание взято с сайта, а замены не подключены — поищем файл замен рядом и подключим сами."""
+    if user.chg_url or not user.src_url or not user.src_group or not user.chg_auto:
+        return None
+    now = clock.now()
+    if not force and now - _searched.get(user.id, -SCHEDULE_EVERY) < SCHEDULE_EVERY:
+        return None
+    _searched[user.id] = now
+    found = await source.find_changes(user.src_url, _local_now(user).date())
+    if found is None:
+        return None
+    f, doc = found
+    log.info("Нашёл замены для %s: %s", user.id, f.url)
+    return await connect_changes(repo, user, f, doc, user.src_group, True, bot)
+
+
 async def check_schedule(repo: Repo, user: User) -> bool:
     """Файл расписания на сайте поменялся (новое полугодие)? True — надо сказать пользователю."""
     if not user.src_url:
@@ -321,6 +394,9 @@ async def check_site(bot: Bot, repo: Repo) -> int:
         if not QUIET[0] <= hour < QUIET[1]:
             continue
         try:
+            if await discover_changes(repo, user, bot) is not None:
+                sent += 1
+                user = await repo.get_user(user.id) or user
             applied = await sync_changes(repo, user)
             if applied is not None:
                 await notify(bot, user, changes_message(applied), changes_keyboard(applied, _app()))
@@ -367,6 +443,8 @@ __all__ = [
     "changes_keyboard",
     "changes_message",
     "check_site",
+    "connect_changes",
+    "discover_changes",
     "find_subject",
     "preview",
     "set_pair_kind",
