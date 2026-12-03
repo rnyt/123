@@ -101,6 +101,12 @@ def main() -> None:
         say("✅ Библиотеки поставлены, запускаю бота заново…")
         os.environ[RETRY_FLAG] = "1"
         os.execv(sys.executable, [sys.executable, *sys.argv])
+    if importlib.util.find_spec("asyncssh") is None and not os.environ.get(RETRY_FLAG):
+        # Туннель для Mini App (localhost.run) — библиотека новая, на хостинге её может ещё не быть.
+        if install_requirements("asyncssh"):
+            os.environ[RETRY_FLAG] = "1"
+            os.execv(sys.executable, [sys.executable, *sys.argv])
+        say("⚠ Не поставил asyncssh — Mini App попробует туннель Cloudflare.")
     run_bot()
 
 

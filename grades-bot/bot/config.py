@@ -59,6 +59,7 @@ class Config:
     webapp_url: str | None = None  # https://… — адрес Mini App; "auto" — бесплатный туннель Cloudflare
     webapp_host: str = "0.0.0.0"
     webapp_port: int | None = None  # где слушает встроенный веб-сервер; None — не запускать
+    tunnel: str = "lhr"  # для WEBAPP_URL=auto: lhr — localhost.run (работает в Беларуси), cloudflare — trycloudflare
 
 
 TOKEN_RE = re.compile(r"\d+:[A-Za-z0-9_-]+")
@@ -134,4 +135,5 @@ def load_config() -> Config:
         webapp_url=webapp_url,
         webapp_host=os.getenv("WEBAPP_HOST", "").strip() or ("127.0.0.1" if webapp_url == "auto" else "0.0.0.0"),
         webapp_port=webapp_port,
+        tunnel="cloudflare" if os.getenv("TUNNEL", "").strip().lower() in ("cloudflare", "cf") else "lhr",
     )

@@ -1,0 +1,89 @@
+"""Туннель localhost.run: подключение по SSH, адрес из вывода сервера, проброс запросов к боту."""
+
+from __future__ import annotations
+
+import asyncio
+import socket
+
+import pytest
+from aiohttp import ClientSession, web
+from aiohttp.test_utils import TestServer
+
+from bot import lhr
+
+asyncssh = pytest.importorskip("asyncssh")
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class FakeLocalhostRun(asyncssh.SSHServer):
+    """Как localhost.run: пускает nokey без ключа, разрешает -R и пишет адрес в сессию."""
+
+    requested: list = []
+
+    def begin_auth(self, username: str) -> bool:
+        return False  # без пароля и ключа
+
+    def server_requested(self, listen_host: str, listen_port: int):
+        FakeLocalhostRun.requested.append((listen_host, listen_port))
+        return True
+
+
+async def handle_session(process) -> None:
+    process.stdout.write("\r\n===\r\nabc123.lhr.life tunneled with tls termination, https://abc123.lhr.life\r\n")
+    await asyncio.sleep(3600)
+
+
+async def test_tunnel_through_fake_localhost_run(monkeypatch) -> None:
+    async def hello(_: web.Request) -> web.Response:
+        return web.Response(text="бот на месте")
+
+    app = web.Application()
+    app.router.add_get("/", hello)
+    remote = free_port()
+    monkeypatch.setattr(lhr, "REMOTE_PORT", remote)
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    server = await asyncssh.create_server(
+        FakeLocalhostRun, "127.0.0.1", 0, server_host_keys=[key], process_factory=handle_session
+    )
+    ssh_port = server.sockets[0].getsockname()[1]
+    urls: list[str] = []
+    got = asyncio.Event()
+
+    async def on_url(url: str) -> None:
+        urls.append(url)
+        got.set()
+
+    async with TestServer(app) as bot_site:
+        task = asyncio.create_task(lhr.run_lhr_tunnel(bot_site.port, on_url, host="127.0.0.1", ssh_port=ssh_port))
+        try:
+            await asyncio.wait_for(got.wait(), 15)
+            assert urls == ["https://abc123.lhr.life"]
+            assert FakeLocalhostRun.requested == [("localhost", remote)]
+            # Запрос, пришедший на «порт 80» сервера, доходит до бота через туннель.
+            async with ClientSession() as http, http.get(f"http://127.0.0.1:{remote}/") as resp:
+                assert await resp.text() == "бот на месте"
+        finally:
+            task.cancel()
+            server.close()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+
+async def test_tunnel_retries_when_server_is_down(monkeypatch) -> None:
+    async def nothing(url: str) -> None:
+        raise AssertionError
+
+    await asyncio.wait_for(
+        lhr.run_lhr_tunnel(8080, nothing, host="127.0.0.1", ssh_port=free_port(), delays=(0,), max_runs=2), 20
+    )
+
+
+def test_url_pattern() -> None:
+    line = "a1b2c3d4e5f6.lhr.life tunneled with tls termination, https://a1b2c3d4e5f6.lhr.life"
+    assert lhr.URL_RE.search(line).group(0) == "https://a1b2c3d4e5f6.lhr.life"
+    assert lhr.URL_RE.search("go to https://admin.localhost.run/") is None

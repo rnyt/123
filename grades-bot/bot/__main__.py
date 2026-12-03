@@ -37,7 +37,7 @@ log = logging.getLogger("bot")
 
 
 async def start_tunnel(bot: Bot, config: Config, panel: Panel) -> None:
-    """WEBAPP_URL=auto: скачать cloudflared, поднять туннель и ставить кнопку на каждый новый адрес."""
+    """WEBAPP_URL=auto: поднять туннель (localhost.run или Cloudflare) и ставить кнопку на каждый новый адрес."""
     from pathlib import Path
 
     from .tunnel import ensure_binary, run_tunnel, tunnel_command
@@ -53,6 +53,16 @@ async def start_tunnel(bot: Bot, config: Config, panel: Panel) -> None:
         else:
             log.info("📱 Кнопки приложения в чатах обновлены: %s", count)
 
+    from . import lhr
+
+    if config.tunnel == "lhr":
+        if lhr.available():
+            await lhr.run_lhr_tunnel(config.webapp_port or 8080, on_url)
+            return
+        log.error(
+            "❌ Нет библиотеки asyncssh для туннеля localhost.run — проверь, что requirements.txt "
+            "из архива лежит рядом с app.py, и перезапусти. Пока пробую туннель Cloudflare."
+        )
     try:
         proxy = config.proxy if config.proxy and config.proxy.startswith("http") else None
         binary = await ensure_binary(Path(config.db_path).parent, proxy)
