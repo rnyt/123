@@ -71,6 +71,15 @@ async def ensure_binary(folder: Path, proxy: str | None = None) -> Path:
     return target
 
 
+def tunnel_env() -> dict[str, str]:
+    """cloudflared написан на Go: без лимита он держит лишнюю память. На хостинге со 128 МБ это бот
+    и туннель вместе — просим Go чаще убирать мусор и не раздуваться больше ~24 МБ кучи."""
+    env = dict(os.environ)
+    env.setdefault("GOMEMLIMIT", "24MiB")
+    env.setdefault("GOGC", "50")
+    return env
+
+
 def tunnel_command(binary: Path, port: int) -> list[str]:
     return [str(binary), "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{port}"]
 
@@ -89,7 +98,7 @@ async def run_tunnel(
         try:
             proc = await asyncio.create_subprocess_exec(
                 *command, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE, env=tunnel_env(),
             )  # fmt: skip
         except OSError as exc:
             log.error("Не удалось запустить cloudflared: %s", exc)

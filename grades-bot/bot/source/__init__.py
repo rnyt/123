@@ -6,20 +6,27 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
+import os
+import pickle
 import re
+import sys
 from dataclasses import dataclass, field
 from datetime import date
+from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urljoin, urlparse
-
-import aiohttp
 
 from bot.source.changes import ChangesDoc, find_date, group_key, parse_changes, parse_rows
 from bot.source.grid import Week, parse_schedule
 from bot.source.pdf import NotPdf
 from bot.source.tables import decode_html, docx_tables, html_tables, xlsx_tables
 from bot.source.tablesched import changes_rows, schedule_from_grids
+
+if TYPE_CHECKING:
+    import aiohttp
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +45,8 @@ __all__ = [
     "changes_candidates",
     "fetch",
     "find_changes",
+    "load_changes",
+    "load_schedule",
     "find_week",
     "group_key",
     "read_changes",
@@ -98,6 +107,8 @@ def normalize_url(url: str) -> str:
 
 
 async def fetch(url: str, session: aiohttp.ClientSession | None = None) -> Fetched:
+    import aiohttp  # здесь, а не наверху: процессу-«работнику» для PDF он не нужен
+
     url = normalize_url(url)
     host = urlparse(url).hostname or ""
     if not host or host in ("localhost",) or host.startswith(("127.", "10.", "192.168.", "169.254.")):
@@ -228,12 +239,67 @@ async def find_changes(
     for url in changes_candidates(schedule_url, links):
         try:
             f = await fetch(url)
-            doc, _ = read_changes(f, today)
+            doc, _ = await load_changes(f, today)
         except SourceError:
             continue
         if doc.rows:
             return f, doc
     return None
+
+
+# ---------------------------------------------------------------- разбор в отдельном процессе
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+CHILD_TIMEOUT = 90
+_child_lock: asyncio.Lock | None = None
+
+
+async def _in_child(kind: str, f: Fetched, today: date | None):
+    """PDF разбираем в коротком процессе: его память целиком вернётся системе, когда он закончит.
+
+    Не вышло запустить (нет памяти, странный хостинг) — разбираем здесь же, как раньше.
+    """
+    global _child_lock
+    _child_lock = _child_lock or asyncio.Lock()
+    async with _child_lock:  # по одному: два PDF сразу — двойная память
+        proc = None
+        try:
+            env = {**os.environ, "LOW_MEMORY": "0", "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+            proc = await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "bot.source.worker", cwd=str(ROOT), env=env,
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            )  # fmt: skip
+            payload = pickle.dumps((kind, f.url, f.data, f.ctype, today))
+            out, err = await asyncio.wait_for(proc.communicate(payload), CHILD_TIMEOUT)
+            status, result = pickle.loads(out)
+        except asyncio.TimeoutError:
+            if proc is not None and proc.returncode is None:
+                proc.kill()
+            raise SourceError("Файл слишком долго разбирается — попробуй позже") from None
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Разбор PDF в отдельном процессе не удался (%s) — разбираю здесь", exc)
+            return None
+    if status == "err":
+        raise SourceError(result)
+    return result
+
+
+async def load_schedule(f: Fetched) -> ScheduleResult:
+    """Как read_schedule, но PDF — в отдельном процессе (бот не разрастается в памяти)."""
+    if f.kind == "pdf" and not os.getenv("PARSE_INLINE"):
+        result = await _in_child("schedule", f, None)
+        if result is not None:
+            return result
+    return read_schedule(f)
+
+
+async def load_changes(f: Fetched, today: date) -> tuple[ChangesDoc, list[tuple[str, str]]]:
+    """Как read_changes, но PDF — в отдельном процессе."""
+    if f.kind == "pdf" and not os.getenv("PARSE_INLINE"):
+        result = await _in_child("changes", f, today)
+        if result is not None:
+            return result
+    return read_changes(f, today)
 
 
 def _charset(ctype: str) -> str | None:

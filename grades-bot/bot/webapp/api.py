@@ -664,7 +664,7 @@ async def op_site_scan(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
 
     f = await _fetch(r.text("url", ""))
     try:
-        result = source.read_schedule(f)
+        result = await source.load_schedule(f)
     except source.SourceError as exc:
         raise ApiError(str(exc)) from None
     groups = [{"name": w.group, "pairs": w.count} for w in result.weeks]
@@ -687,7 +687,7 @@ async def _site_week(r: Req):
     if not group:
         raise ApiError("Выбери группу")
     try:
-        weeks = source.read_schedule(f).weeks
+        weeks = (await source.load_schedule(f)).weeks
     except source.SourceError as exc:
         raise ApiError(str(exc)) from None
     week = source.find_week(weeks, group)
@@ -772,7 +772,7 @@ async def op_site_changes(repo: Repo, user: User, r: Req, bot: Bot | None) -> st
     f = await _fetch(url)
     today = today_of(user)
     try:
-        doc, links = source.read_changes(f, today)
+        doc, links = await source.load_changes(f, today)
     except source.SourceError as exc:
         raise ApiError(str(exc)) from None
     if not doc.rows:

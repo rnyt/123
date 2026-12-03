@@ -310,7 +310,7 @@ async def sync_changes(repo: Repo, user: User, force: bool = False) -> Applied |
         return None
     f = await CACHE.get(user.chg_url, 60 if force else CHECK_EVERY - 60)
     today = _local_now(user).date()
-    doc, _ = source.read_changes(f, today)
+    doc, _ = await source.load_changes(f, today)
     if doc.day is None or doc.day < today or doc.day > today + timedelta(days=10):
         return None
     key = f"{doc.day.isoformat()}:{f.digest}:{user.subgroup}"
@@ -385,7 +385,7 @@ async def check_schedule(repo: Repo, user: User) -> bool:
     f = await CACHE.get(user.src_url, SCHEDULE_EVERY - 60)
     if f.digest in (user.src_hash, user.src_seen):
         return False
-    weeks = source.read_schedule(f).weeks
+    weeks = (await source.load_schedule(f)).weeks
     if source.find_week(weeks, user.src_group or "") is None:
         return False
     await repo.update_user(user.id, src_seen=f.digest)

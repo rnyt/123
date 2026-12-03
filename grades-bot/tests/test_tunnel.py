@@ -55,3 +55,14 @@ def test_config_auto(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WEBAPP_URL", "http://example.org")
     with pytest.raises(SystemExit):
         load_config()
+
+
+def test_tunnel_memory_limit(monkeypatch) -> None:
+    """cloudflared (Go) получает лимит кучи — бот и туннель вместе влезают в 128 МБ."""
+    from bot.tunnel import tunnel_env
+
+    monkeypatch.delenv("GOMEMLIMIT", raising=False)
+    env = tunnel_env()
+    assert env["GOMEMLIMIT"] == "24MiB" and env["GOGC"] == "50"
+    monkeypatch.setenv("GOMEMLIMIT", "64MiB")  # своё значение в .env не перетираем
+    assert tunnel_env()["GOMEMLIMIT"] == "64MiB"
