@@ -27,6 +27,7 @@ from aiogram.methods import (
     GetMe,
     SendDocument,
     SendMessage,
+    SetChatMenuButton,
     SetMyCommands,
     SetMyDescription,
     SetMyShortDescription,
@@ -187,7 +188,9 @@ class FakeTelegram(BaseSession):
             return True
         if isinstance(method, GetMe):
             return User(id=BOT_ID, is_bot=True, first_name="Оценки", username="grades_test_bot")
-        if isinstance(method, SetMyCommands | SetMyDescription | SetMyShortDescription | DeleteWebhook):
+        if isinstance(
+            method, SetMyCommands | SetMyDescription | SetMyShortDescription | DeleteWebhook | SetChatMenuButton
+        ):
             return True
         raise NotImplementedError(type(method).__name__)
 

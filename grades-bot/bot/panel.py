@@ -8,12 +8,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import suppress
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
-from aiogram.types import CallbackQuery, Message
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError
+from aiogram.types import CallbackQuery, MenuButtonWebApp, Message, WebAppInfo
 
 from .models import User
 from .repo import Repo
@@ -66,9 +67,39 @@ class Panel:
         assert bot is not None
         if user.clean_chat:
             await self._delete(bot, message.chat.id, message.message_id)
-            if user.panel_msg_id and await self._edit(bot, user.id, user.panel_msg_id, screen):
+            if user.onboarded and user.panel_msg_id and await self._edit(bot, user.id, user.panel_msg_id, screen):
                 return
         await self.send(bot, user, screen)
+
+    async def refresh_app_buttons(self, bot: Bot, url: str) -> int:
+        """Адрес Mini App поменялся (новый туннель после перезапуска): у всех в чате — кнопки на новый адрес.
+
+        Меню-сообщение с «📱 Открыть приложение» переписывается на месте, а кнопка «📱 Оценки» у поля
+        ввода ставится каждому чату отдельно — так Telegram не держит старый адрес и /start писать не надо.
+        """
+        from .screens import main_screen
+
+        done = 0
+        for user in await self.repo.all_users():
+            if user.blocked:
+                continue
+            try:
+                with suppress(TelegramBadRequest):
+                    await bot.set_chat_menu_button(
+                        chat_id=user.id, menu_button=MenuButtonWebApp(text="📱 Оценки", web_app=WebAppInfo(url=url))
+                    )
+                if user.onboarded and user.panel_msg_id and await self._edit(
+                    bot, user.id, user.panel_msg_id, await main_screen(self.repo, user)
+                ):
+                    done += 1
+            except TelegramForbiddenError:
+                await self.repo.update_user(user.id, blocked=True)
+            except TelegramAPIError as exc:
+                log.debug("Не обновил кнопки у %s: %s", user.id, exc)
+            except Exception:  # noqa: BLE001 — один пользователь не должен ломать остальных
+                log.warning("Не обновил кнопки у %s", user.id, exc_info=True)
+            await asyncio.sleep(0.05)
+        return done
 
     async def _edit(self, bot: Bot, chat_id: int, message_id: int, screen: Screen) -> bool:
         try:

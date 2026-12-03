@@ -18,6 +18,7 @@ from .app import build_dispatcher
 from .commands import setup_bot_profile, setup_menu_button
 from .config import Config, load_config
 from .db import connect
+from .panel import Panel
 from .reminders import reminder_loop
 from .repo import Repo
 from .screens import set_webapp_url
@@ -35,7 +36,7 @@ except ImportError:  # bot/lowmem.py не загрузили на хостинг
 log = logging.getLogger("bot")
 
 
-async def start_tunnel(bot: Bot, config: Config) -> None:
+async def start_tunnel(bot: Bot, config: Config, panel: Panel) -> None:
     """WEBAPP_URL=auto: скачать cloudflared, поднять туннель и ставить кнопку на каждый новый адрес."""
     from pathlib import Path
 
@@ -44,6 +45,13 @@ async def start_tunnel(bot: Bot, config: Config) -> None:
     async def on_url(url: str) -> None:
         set_webapp_url(url)
         await setup_menu_button(bot, url)
+        # Адрес новый после каждого перезапуска — старые кнопки в чатах вели бы в никуда.
+        try:
+            count = await panel.refresh_app_buttons(bot, url)
+        except Exception:  # noqa: BLE001
+            log.warning("Не обновил кнопки приложения в чатах", exc_info=True)
+        else:
+            log.info("📱 Кнопки приложения в чатах обновлены: %s", count)
 
     try:
         proxy = config.proxy if config.proxy and config.proxy.startswith("http") else None
@@ -84,7 +92,7 @@ async def run(config: Config) -> None:
         if not config.webapp_url:
             log.info("📱 Mini App выключено — чтобы включить, добавь в .env строку WEBAPP_URL=auto")
         if tunnel:
-            tasks.append(asyncio.create_task(start_tunnel(bot, config)))
+            tasks.append(asyncio.create_task(start_tunnel(bot, config, dp["panel"])))
         else:
             await setup_menu_button(bot, config.webapp_url)
         tasks.append(asyncio.create_task(reminder_loop(bot, repo, dp["panel"], storage, config.reminder_check_seconds)))

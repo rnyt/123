@@ -230,3 +230,29 @@ async def test_hours_count_works_and_manual_fix(env) -> None:
         s = tm(res)
         assert s["hours"] is None and s["lab_hours"] is None
         assert s["plan"]["hours"] is None and s["plan"]["lab"] == [4, None] and s["plan"]["adj"] == 0
+
+
+async def test_new_tunnel_address_updates_buttons_in_chats(env) -> None:
+    """После перезапуска у туннеля новый адрес — меню в чате и кнопка у поля ввода сами ведут на него."""
+    from aiogram.methods import SetChatMenuButton
+
+    from bot import screens
+
+    c: Client = env.client
+    await onboard(c)
+    screens.set_webapp_url("https://old.trycloudflare.com")
+    try:
+        await c.send("/start")
+        user = await env.repo.get_user(777)
+        msg = env.tg.chat(777)[user.panel_msg_id]
+        assert msg.kb.inline_keyboard[0][0].web_app.url == "https://old.trycloudflare.com"
+
+        screens.set_webapp_url("https://new.trycloudflare.com")
+        env.tg.calls.clear()
+        assert await env.dp["panel"].refresh_app_buttons(env.bot, "https://new.trycloudflare.com") == 1
+        msg = env.tg.chat(777)[user.panel_msg_id]
+        assert msg.kb.inline_keyboard[0][0].web_app.url == "https://new.trycloudflare.com"
+        menu = [m for m in env.tg.calls if isinstance(m, SetChatMenuButton)]
+        assert menu and menu[0].chat_id == 777 and menu[0].menu_button.web_app.url == "https://new.trycloudflare.com"
+    finally:
+        screens.set_webapp_url(None)
