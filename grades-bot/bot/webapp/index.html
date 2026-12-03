@@ -173,6 +173,22 @@ button.card.subj::before { content: ""; position: absolute; left: 0; top: 12px; 
 .tile b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile b.sm { font-size: 13px; line-height: 1.15; white-space: normal; min-height: 27px; display: flex; align-items: center; }
 .tile span { font-size: 11px; color: var(--hint); font-weight: 600; text-transform: uppercase; letter-spacing: .3px; }
+.stip { position: relative; overflow: hidden; width: 100%; text-align: left; }
+.stip::after { content: ""; position: absolute; right: -40px; top: -50px; width: 160px; height: 160px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, #f5b73b 32%, transparent), transparent 70%); pointer-events: none; }
+.stip .top { display: flex; align-items: center; gap: 12px; }
+.stip .grow { flex: 1; min-width: 0; position: relative; z-index: 1; }
+.stip .medal { width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; font-size: 24px; background: linear-gradient(135deg, #ffd66b, #f59e0b); box-shadow: 0 8px 18px -8px rgba(245,158,11,.8); flex: none; }
+.stip .medal.off { background: var(--soft); box-shadow: none; filter: grayscale(1); }
+.stip .big { font-size: 24px; font-weight: 800; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.stip .big small { font-size: 14px; font-weight: 700; color: var(--hint); margin-left: 4px; }
+.stip .next { margin-top: 10px; font-size: 13px; }
+.stip .hints { margin-top: 6px; font-size: 12.5px; color: var(--hint); line-height: 1.45; }
+.rules .rrow { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.rules .rrow input { flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 0; padding: 0 12px; background: var(--bg); color: var(--text); font-size: 16px; }
+.rules .rrow .x { width: 44px; height: 44px; border-radius: 12px; background: var(--soft); color: var(--hint); font-size: 18px; flex: none; }
+.rules .head { display: flex; gap: 8px; font-size: 12px; color: var(--hint); font-weight: 600; margin: 0 4px 6px; }
+.rules .head span { flex: 1; }
+.rules .head i { width: 44px; }
 .kv { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--sep); }
 .kv:last-child { border-bottom: 0; }
 
@@ -474,7 +490,7 @@ function pairsOf(day) {
       <div class="num">${s.pair}</div>
       <div style="flex:1;min-width:0">
         <div class="name">${esc(s.name)}${s.kind || s.sub ? `<span class="tag">${[s.kind ? esc(s.kind) : "", s.sub ? s.sub + " подгр." : ""].filter(Boolean).join(" · ")}</span>` : ""}${s.status === "changed" ? '<span class="tag chg">замена</span>' : ""}${s.status === "cancelled" ? '<span class="tag chg">отменена</span>' : ""}</div>
-        <div class="small muted">${esc(s.time)}${s === firstLive ? `<span class="now-tag">● ${started(s.time) ? "идёт" : "далее"}</span>` : ""}</div>
+        <div class="small muted">${esc(s.time)}${s.room ? ` · ауд. ${esc(s.room)}` : ""}${s === firstLive ? `<span class="now-tag">● ${started(s.time) ? "идёт" : "далее"}</span>` : ""}</div>
       </div>
     </div>`).join("") + `</div>`;
 }
@@ -486,12 +502,61 @@ function homeTab(d) {
   return `
     <div class="section">Сегодня${d.parity ? " · " + esc(d.parity) : ""}</div>
     ${d.plan.has ? pairsOf(today) : `<button class="card empty" style="width:100%" onclick="setTab('schedule')"><div>🗓</div>Расписание пока не заполнено — нажми, чтобы добавить</button>`}
+    ${stipCard(d)}
     ${d.sem.complete ? `<button class="card subj" onclick="archiveAsk()"><div class="ico">🗂</div><div class="mid"><div class="name">Сессия закрыта</div><div class="small muted">Отправить семестр в архив и начать новый</div></div></button>` : ""}
     ${problems.length ? `<div class="section">Требует внимания</div>` + problems.map((s) => `
       <button class="card subj" style="--h:${hue(s.id)}" onclick="openSubject(${s.id})"><div class="ico">${esc(s.icon)}</div>
       <div class="mid"><div class="name">${esc(s.short || s.name)}</div><div class="warn">${s.problems.map(esc).join("<br>")}</div></div></button>`).join("") : ""}
     ${top.length ? `<div class="section">Лучшие предметы</div>` + top.map(subjectCard).join("") : ""}`;
 }
+
+/* ---------- стипендия ---------- */
+
+const num = (x) => String(Math.round(x * 100) / 100).replace(".", ",");
+function stipCard(d) {
+  const st = d.stipend;
+  if (!st || st.avg == null) return "";
+  let top;
+  if (st.blocked) top = `<div class="medal off">🎓</div><div class="grow"><div class="big">Пока нет</div><div class="small warn">${esc(st.blocked)}</div></div>`;
+  else if (st.level) top = `<div class="medal">🎓</div><div class="grow"><div class="big">${st.level.amount ? `${num(st.level.amount)}<small>руб</small>` : `×${num(st.level.coef)}`}</div><div class="small muted">${st.level.amount ? `коэффициент ×${num(st.level.coef)} · ` : ""}средний ${fmt(st.avg)} (от ${num(st.level.avg)})</div></div>`;
+  else top = `<div class="medal off">🎓</div><div class="grow"><div class="big">Пока нет</div><div class="small muted">средний ${fmt(st.avg)} — стипендия с ${num(st.rules[0][0])}</div></div>`;
+  let next = "";
+  if (st.next && !st.blocked) {
+    const from = st.level ? st.level.avg : Math.max(1, st.next.avg - 1);
+    const pct = Math.max(4, Math.min(100, Math.round(((st.avg - from) / (st.next.avg - from)) * 100)));
+    const gain = st.next.amount ? ` → ${num(st.next.amount)} руб` : ` → ×${num(st.next.coef)}`;
+    next = `<div class="next">До ${num(st.next.avg)}${gain}: <b>+${st.need}</b> ${st.need % 10 === 1 && st.need % 100 !== 11 ? "балл" : st.need % 10 >= 2 && st.need % 10 <= 4 && (st.need % 100 < 10 || st.need % 100 >= 20) ? "балла" : "баллов"} к отметкам</div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      ${st.hints.length ? `<div class="hints">Проще всего: ${st.hints.map(esc).join("; ")}</div>` : ""}`;
+  } else if (st.level && !st.next) next = `<div class="next">🏆 Максимальный уровень — так держать!</div>`;
+  const hint = !st.base ? `<div class="hints">Нажми, чтобы указать базовую стипендию — посчитаю сумму</div>` : "";
+  return `<div class="section">Стипендия</div><button class="card stip" onclick="openStipend()"><div class="top">${top}</div>${next}${hint}</button>`;
+}
+function openStipend() {
+  S.rules = S.data.stipend.rules.map((r) => [r[0], r[1]]);
+  openSheet(stipSheet);
+}
+function stipSheet() {
+  const st = S.data.stipend;
+  return `<h2 style="margin:4px 0">🎓 Стипендия</h2>
+    <div class="help" style="margin-bottom:10px">Средний балл считается по отметкам за семестр (итоговым, когда они есть). Правила в колледжах разные — пороги ниже примерные, поправь под свой колледж.</div>
+    <label class="field"><span>Базовая стипендия, руб</span><input type="text" id="sbase" inputmode="decimal" placeholder="например 120,50" value="${st.base != null ? num(st.base) : ""}"></label>
+    <h3>Пороги</h3>
+    <div class="rules"><div class="head"><span>Средний от</span><span>Коэффициент</span><i></i></div>
+      ${S.rules.map((r, i) => `<div class="rrow"><input id="ra${i}" inputmode="decimal" value="${num(r[0])}" onchange="ruleSet(${i},0,this.value)"><input id="rc${i}" inputmode="decimal" value="${num(r[1])}" onchange="ruleSet(${i},1,this.value)"><button class="x" onclick="ruleDel(${i})">×</button></div>`).join("")}
+    </div>
+    ${S.rules.length < 8 ? `<button class="btn ghost" style="width:100%;flex:none;margin-bottom:12px" onclick="ruleAdd()">+ Порог</button>` : ""}
+    <div class="row"><button class="btn ghost" style="flex:.7" onclick="stipReset()">По умолчанию</button><button class="btn" onclick="stipSave()">Сохранить</button></div>`;
+}
+function ruleSet(i, k, v) { S.rules[i][k] = v; }
+function ruleSync() { S.rules.forEach((r, i) => { if ($("ra" + i)) { r[0] = val("ra" + i); r[1] = val("rc" + i); } }); }
+function ruleAdd() { ruleSync(); const last = S.rules[S.rules.length - 1]; S.rules.push(last ? [Math.min(S.data.settings.scale, +String(last[0]).replace(",", ".") + 1), +String(last[1]).replace(",", ".") + 0.2] : [5, 1]); drawSheet(); }
+function ruleDel(i) { ruleSync(); S.rules.splice(i, 1); drawSheet(); }
+async function stipSave() {
+  ruleSync();
+  await act("settings", { stip_base: val("sbase"), stip_rules: S.rules }, { close: true });
+}
+async function stipReset() { await act("settings", { stip_rules: null }, { close: true }); }
 
 /* ---------- предметы ---------- */
 
@@ -899,6 +964,13 @@ function moreTab(d) {
     <div class="field"><span>Итог с экзаменом</span>${seg([["avg", "(семестр + экзамен) / 2"], ["exam", "Только экзамен"]], st.final_mode, "act('settings',{final_mode:$})")}</div>
     <div class="field"><span>Шкала</span>${seg([[10, "10-балльная"], [5, "5-балльная"]], st.scale, "act('settings',{scale:$})")}</div>
     <div class="list"><div class="item"><span class="grow">Сдано от</span><span class="stepper"><button onclick="act('settings',{pass_mark:${Math.max(1, st.pass_mark - 1)}},{quiet:true})">−</button><b>${st.pass_mark}</b><button onclick="act('settings',{pass_mark:${Math.min(st.scale, st.pass_mark + 1)}},{quiet:true})">+</button></span></div></div>
+    <div class="list">${row("🎓 Стипендия", d.stipend && d.stipend.base ? num(d.stipend.base) + " руб" : "настроить", "openStipend()")}</div>
+    <div class="section">Утренняя сводка</div>
+    <div class="list">
+      <div class="item"><span class="grow">☀️ Пары на день, замены, аудитории и что сдать</span>${toggle(st.digest_on, `act('settings',{digest_on:${!st.digest_on}},{quiet:true})`)}</div>
+      ${st.digest_on ? row("🕖 Во сколько", esc(st.digest_time), "openDigestTime()") : ""}
+      ${row("👀 Прислать сейчас для примера", null, "act('digest_test')")}
+    </div>
     <div class="section">Напоминания в чате</div>
     <div class="field">${seg(REMIND, st.remind_every, "act('settings',{remind_every:$})")}</div>
     <div class="list">
@@ -935,6 +1007,11 @@ function openDates(which) {
 function openRemindTime() {
   openSheet(() => `<h2 style="margin:4px 0">🕗 Время напоминаний</h2><label class="field"><span>Например 19:30</span><input type="text" id="rtime" value="${esc(S.data.settings.remind_time)}" inputmode="numeric"></label>
     <div class="row"><button class="btn" onclick="act('settings',{remind_time:val('rtime')},{close:true})">Сохранить</button></div>`);
+}
+function openDigestTime() {
+  openSheet(() => `<h2 style="margin:4px 0">🕖 Утренняя сводка</h2><label class="field"><span>Во сколько присылать, например 7:00</span><input type="text" id="dtime" value="${esc(S.data.settings.digest_time)}" inputmode="numeric"></label>
+    <div class="help" style="margin-bottom:10px">Приходит только в дни, когда есть пары.</div>
+    <div class="row"><button class="btn" onclick="act('settings',{digest_time:val('dtime')},{close:true})">Сохранить</button></div>`);
 }
 function openTz() {
   openSheet(() => `<h2 style="margin:4px 0">🌍 Часовой пояс</h2><div class="list">${S.data.tz_choices.map((x) => row(esc(x.label), x.tz === S.data.settings.tz ? "✓" : "", `act('settings',{tz:'${x.tz}'},{close:true})`)).join("")}</div>

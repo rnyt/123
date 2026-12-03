@@ -12,6 +12,7 @@ from aiogram.fsm.storage.base import BaseStorage, StorageKey
 from . import clock, screens
 from .callbacks import Nav
 from .dates import in_range, to_date
+from .digest import check_digests
 from .logic import Overview, ago, days_between, in_window, local_dt, reminder_due, short_list
 from .models import Semester, User
 from .panel import Panel
@@ -127,6 +128,7 @@ async def reminder_loop(bot: Bot, repo: Repo, panel: Panel, storage: BaseStorage
     while True:
         try:
             await check_reminders(bot, repo, panel, storage)
+            await check_digests(bot, repo)
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 — цикл напоминаний не должен умирать

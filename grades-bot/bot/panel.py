@@ -88,8 +88,10 @@ class Panel:
                     await bot.set_chat_menu_button(
                         chat_id=user.id, menu_button=MenuButtonWebApp(text="📱 Оценки", web_app=WebAppInfo(url=url))
                     )
-                if user.onboarded and user.panel_msg_id and await self._edit(
-                    bot, user.id, user.panel_msg_id, await main_screen(self.repo, user)
+                if (
+                    user.onboarded
+                    and user.panel_msg_id
+                    and await self._edit(bot, user.id, user.panel_msg_id, await main_screen(self.repo, user))
                 ):
                     done += 1
             except TelegramForbiddenError:

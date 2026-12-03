@@ -183,7 +183,7 @@ async def apply_changes(repo: Repo, user: User, doc: ChangesDoc) -> Applied | No
         result.parity_note = f"Неделя по заменам — {PARITY_LABEL[doc.parity].split(' ')[0]}, поправил чередование"
     subjects = [s for s in await repo.list_subjects(user.id, user.semester_id) if not s.practice]
     names = {s.id: s.name for s in subjects}
-    current = {s.pair: (s.subject_id, s.title, s.kind, s.subgroup) for s in table.planned(doc.day)}
+    current = {s.pair: (s.subject_id, s.title, s.kind, s.subgroup, "") for s in table.planned(doc.day)}
     for row in rows:
         pairs = doc.pairs(row.pairs_text)
         if not pairs:
@@ -203,7 +203,8 @@ async def apply_changes(repo: Repo, user: User, doc: ChangesDoc) -> Applied | No
             subject = None if title is not None or ask else find_subject(name, subjects)
             sid = subject.id if subject else None
             shown = subject.name if subject else (title or name)
-            current[pair] = (sid, "" if sid else (title or name), "", user.subgroup if split else 0)
+            place = _room_for(user, row)
+            current[pair] = (sid, "" if sid else (title or name), "", user.subgroup if split else 0, place)
             if split and sid:
                 result.ask_kind.append(Ask(pair, sid, subject.name))
             if not row.old and row.old_given:
@@ -212,10 +213,9 @@ async def apply_changes(repo: Repo, user: User, doc: ChangesDoc) -> Applied | No
                 change = f" вместо {was}" if was and was != shown else (" (добавили)" if not was else "")
             if split and not ask:
                 change += f" — только у {user.subgroup}-й подгруппы"
-            place = _room_for(user, row)
             room = f" · ауд. {place}" if place else ""
             result.lines.append(f"{label}: {shown}{change}{room}")
-    entries = [(p, v[0], v[1], v[2], v[3]) for p, v in sorted(current.items())]
+    entries = [(p, *v) for p, v in sorted(current.items())]
     await repo.set_change(user, doc.day.isoformat(), entries, source="site")
     return result
 
@@ -274,7 +274,9 @@ async def set_pair_kind(repo: Repo, user: User, day: date, pair: int, sid: int, 
     if target.kind == kind:
         return True
     entries = [
-        (c.pair, c.subject_id, c.title, kind if c is target else c.kind, c.subgroup) for c in changes if c.pair > 0
+        (c.pair, c.subject_id, c.title, kind if c is target else c.kind, c.subgroup, c.room)
+        for c in changes
+        if c.pair > 0
     ]
     await repo.set_change(user, day.isoformat(), entries, source=target.source)
     if kind in (LAB, PRAC) and not target.kind:

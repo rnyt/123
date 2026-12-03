@@ -88,8 +88,13 @@ class User(Row):
     chg_url: str | None = None  # замены с сайта
     chg_auto: bool = True
     chg_seen: str | None = None
+    digest_on: bool = True  # утренняя сводка: пары на сегодня, замены, аудитории, что сдать
+    digest_time: str = "07:30"
+    digest_seen: str | None = None
+    stip_base: float | None = None  # базовая стипендия, руб; None — не указана
+    stip_rules: str | None = None  # пороги «средний:коэффициент»; None — по умолчанию
 
-    BOOL = frozenset({"onboarded", "skip_sunday", "works_reminders", "clean_chat", "blocked", "chg_auto"})
+    BOOL = frozenset({"onboarded", "skip_sunday", "works_reminders", "clean_chat", "blocked", "chg_auto", "digest_on"})
 
     @property
     def grade_min(self) -> int:
@@ -244,3 +249,4 @@ class Change(Row):
     kind: str = ""  # lab / prac — замена на ЛР или ПР
     subgroup: int = 0
     source: str = ""  # site — поставил бот по замене с сайта
+    room: str = ""  # аудитория из файла замен

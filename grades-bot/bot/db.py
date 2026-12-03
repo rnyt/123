@@ -227,6 +227,15 @@ MIGRATIONS: list[str] = [
     ALTER TABLE subjects ADD COLUMN hours_adj INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE subjects ADD COLUMN lab_adj INTEGER NOT NULL DEFAULT 0;
     """,
+    # v10: утренняя сводка, калькулятор стипендии и аудитории в заменах с сайта.
+    """
+    ALTER TABLE users ADD COLUMN digest_on INTEGER NOT NULL DEFAULT 1;     -- присылать утром пары на день
+    ALTER TABLE users ADD COLUMN digest_time TEXT NOT NULL DEFAULT '07:30';
+    ALTER TABLE users ADD COLUMN digest_seen TEXT;                          -- за какой день уже прислали
+    ALTER TABLE users ADD COLUMN stip_base REAL;                            -- базовая стипендия, руб
+    ALTER TABLE users ADD COLUMN stip_rules TEXT;                           -- «5:1,6:1.2,8:1.4,9:1.6»; NULL — как есть
+    ALTER TABLE lesson_changes ADD COLUMN room TEXT NOT NULL DEFAULT '';
+    """,
 ]
 
 

@@ -754,6 +754,7 @@ class SubjectView:
         """«(ОКР 8 + курсовой 9 + текущие 7,20) / 3 = 8,07» — когда считается не простым средним."""
         if self.simple or len(self.parts) < 2:
             return None
+
         def term(name: str, value: float) -> str:
             text = f"{name} {fmt_num(value) if value % 1 else int(value)}"
             if name == "текущие" and self.current_avg is not None and self.current_avg % 1:
@@ -891,7 +892,11 @@ class SubjectView:
         if self.practice_by_credit:
             if self.subject.credit is None:
                 return None
-            return Final("pass", None, "практика зачтена") if self.subject.credit else Final("debt", None, "практика не зачтена")
+            return (
+                Final("pass", None, "практика зачтена")
+                if self.subject.credit
+                else Final("debt", None, "практика не зачтена")
+            )
         grade = self.subject.practice_grade
         if grade is None:
             return None

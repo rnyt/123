@@ -23,6 +23,7 @@ from ..models import PRACTICE_LABEL, User
 from ..plan_text import now_local, practice_phase
 from ..schedule import EVEN, KIND_LABEL, ODD, PARITY_LABEL, WEEKDAYS, fmt_bell, progress, slot_name, week_of
 from ..screens import TZ_CHOICES, phase_line, value_label
+from ..stipend import compute as compute_stipend
 
 if TYPE_CHECKING:
     from aiogram import Bot
@@ -186,6 +187,7 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
                         "kind": KIND_LABEL.get(s.kind, ""),
                         "sub": s.subgroup,
                         "past": table.is_past(day, s.pair, now),
+                        "room": s.room,
                     }
                 )
             week.append(
@@ -238,7 +240,10 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
             "calc_mode": user.calc_mode,
             "final_mode": user.final_mode,
             "subgroup": user.subgroup,
+            "digest_on": bool(user.digest_on),
+            "digest_time": user.digest_time or "07:30",
         },
+        "stipend": compute_stipend(user, ov).as_dict(),
         "site": {
             "url": user.src_url or "",
             "group": user.src_group or "",
@@ -424,6 +429,13 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
             return web.json_response({"error": "Что-то пошло не так"}, status=500)
 
     app = web.Application(middlewares=[errors], client_max_size=64 * 1024)
+
+    async def mark(_: web.Request, response: web.StreamResponse) -> None:
+        # Метка «ответил сам бот» — прокси с постоянным адресом (cloudflare/worker.js) отличает
+        # наши ответы от ошибок мёртвого туннеля.
+        response.headers["X-Grades-Bot"] = "1"
+
+    app.on_response_prepare.append(mark)
     app.router.add_get("/", page)
     app.router.add_get("/api/state", state)
     app.router.add_post("/api/grades", add)

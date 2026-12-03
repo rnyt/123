@@ -32,6 +32,7 @@ _USER_FIELDS = {
     "skip_sunday", "works_reminders", "tz", "clean_chat", "panel_msg_id", "last_data_at",
     "last_reminded_at", "snooze_until", "blocked", "final_mode", "calc_mode", "bells", "subgroup",
     "src_url", "src_group", "src_hash", "src_seen", "chg_url", "chg_auto", "chg_seen",
+    "digest_on", "digest_time", "digest_seen", "stip_base", "stip_rules",
 }  # fmt: skip
 _SEMESTER_FIELDS = {
     "title", "course", "term", "session_start", "session_end", "holidays_start", "holidays_end",
@@ -317,28 +318,28 @@ class Repo:
     async def set_change(self, user: User, day: str, entries: Sequence[tuple[Any, ...]], source: str = "") -> None:
         """Пары на конкретный день вместо расписания.
 
-        entries: (пара, предмет или None) или (пара, предмет, название, вид, подгруппа) —
+        entries: (пара, предмет или None) или (пара, предмет, название, вид, подгруппа[, аудитория]) —
         название — для пары не из списка предметов (факультатив, «Физ-ра» по замене).
         """
         own = await self._own_subject_ids(user)
-        rows: list[tuple[int, int | None, str, str, int]] = [(0, None, "", "", 0)]
+        rows: list[tuple[int, int | None, str, str, int, str]] = [(0, None, "", "", 0, "")]
         for entry in entries:
-            pair, sid, title, kind, subgroup = (*entry, "", "", 0)[:5]
+            pair, sid, title, kind, subgroup, room = (*entry, "", "", 0, "")[:6]
             if sid is not None and sid not in own:
                 sid = None
             if sid is None and not title:
                 continue
-            rows.append((pair, sid, title or "", kind or "", subgroup or 0))
+            rows.append((pair, sid, title or "", kind or "", subgroup or 0, room or ""))
         async with self.tx() as db:
             await db.execute(
                 "DELETE FROM lesson_changes WHERE user_id = ? AND semester_id = ? AND day = ?",
                 (user.id, user.semester_id, day),
             )
-            for pair, sid, title, kind, subgroup in rows:
+            for pair, sid, title, kind, subgroup, room in rows:
                 await db.execute(
                     "INSERT INTO lesson_changes (user_id, semester_id, day, pair, subject_id, title, kind, subgroup,"
-                    " source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (user.id, user.semester_id, day, pair, sid, title, kind, subgroup, source),
+                    " source, room) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (user.id, user.semester_id, day, pair, sid, title, kind, subgroup, source, room),
                 )
 
     async def clear_change(self, user: User, day: str) -> int:

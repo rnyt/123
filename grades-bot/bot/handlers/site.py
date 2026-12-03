@@ -1,14 +1,15 @@
-"""Ответы на вопросы из уведомлений о заменах: моя подгруппа и «это ЛР или ПР?»."""
+"""Ответы на вопросы из уведомлений о заменах (моя подгруппа, «это ЛР или ПР?») и кнопка утренней сводки."""
 
 from __future__ import annotations
 
 from datetime import date
 
-from aiogram import Router
+from aiogram import F, Router
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from ..callbacks import Site
 from ..context import Ctx
+from ..digest import DIGEST_OFF
 from ..models import LAB, PRAC, WORK_SHORT
 from ..source import SourceError
 from ..source.sync import changes_keyboard, changes_message, set_pair_kind, sync_changes
@@ -57,3 +58,17 @@ async def site_answer(cq: CallbackQuery, callback_data: Site, ctx: Ctx) -> None:
             await cq.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows) if rows else None)
         return
     await cq.answer()
+
+
+@router.callback_query(F.data == DIGEST_OFF)
+async def digest_off(cq: CallbackQuery, ctx: Ctx) -> None:
+    """«🔕 Не присылать утром» под утренней сводкой. Включить обратно — в приложении, «Ещё»."""
+    await ctx.repo.update_user(ctx.user.id, digest_on=False)
+    await cq.answer("Больше не пришлю. Включить — в приложении: Ещё → Утренняя сводка", show_alert=True)
+    if isinstance(cq.message, Message):
+        from contextlib import suppress
+
+        from aiogram.exceptions import TelegramAPIError
+
+        with suppress(TelegramAPIError):
+            await cq.message.edit_reply_markup(reply_markup=None)

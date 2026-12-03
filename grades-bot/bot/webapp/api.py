@@ -558,7 +558,27 @@ async def op_settings(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
         if at is None:
             raise ApiError("Не похоже на время. Пример: 19:30")
         fields["remind_time"] = at.strftime("%H:%M")
-    for key in ("skip_sunday", "works_reminders"):
+    if r.has("digest_time"):
+        at = parse_hhmm(r.text("digest_time"))
+        if at is None:
+            raise ApiError("Не похоже на время. Пример: 7:30")
+        fields["digest_time"] = at.strftime("%H:%M")
+        if at.strftime("%H:%M") != user.digest_time:
+            fields["digest_seen"] = None  # новое время сегодня ещё впереди — пусть придёт
+    if r.has("stip_base"):
+        fields["stip_base"] = _stip_base(r.body["stip_base"])
+    if r.has("stip_rules"):
+        from ..stipend import check_rules, format_rules
+
+        raw = r.body["stip_rules"]
+        if raw is None:
+            fields["stip_rules"] = None
+        else:
+            try:
+                fields["stip_rules"] = format_rules(check_rules(raw, user.scale))
+            except ValueError as exc:
+                raise ApiError(str(exc)) from None
+    for key in ("skip_sunday", "works_reminders", "digest_on"):
         if r.has(key):
             fields[key] = r.bool(key)
     if r.has("tz"):
@@ -583,6 +603,37 @@ async def op_settings(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
     if fields:
         await repo.update_user(user.id, **fields)
     return "✅ Сохранил"
+
+
+def _stip_base(value: Any) -> float | None:
+    from ..stipend import MAX_BASE
+
+    if value in (None, ""):
+        return None
+    try:
+        number = float(str(value).replace(",", ".").replace(" ", ""))
+    except ValueError:
+        raise ApiError("Базовая стипендия — число, например 120 или 120,50") from None
+    if not 0 < number <= MAX_BASE:
+        raise ApiError("Базовая стипендия — больше нуля")
+    return round(number, 2)
+
+
+@op("digest_test")
+async def op_digest_test(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
+    """Прислать сводку прямо сейчас — посмотреть, как она выглядит (на сегодня или ближайший учебный день)."""
+    if bot is None:
+        raise ApiError("Сейчас не получится")
+    from ..digest import build_digest, keyboard
+
+    day = today_of(user)
+    for _ in range(8):
+        text = await build_digest(repo, user, day)
+        if text is not None:
+            await bot.send_message(user.id, text, reply_markup=keyboard())
+            return "☀️ Прислал сводку в чат"
+        day += timedelta(days=1)
+    raise ApiError("На ближайшую неделю пар нет — сводке нечего показать")
 
 
 @op("export")
