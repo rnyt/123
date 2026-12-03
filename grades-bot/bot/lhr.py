@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 
 HOST = "localhost.run"
 SSH_PORT = 22
-MODES = ("plain", "pty")  # без терминала — простой текст; с терминалом сервер рисует экран каждые 2 с
+MODES = ("pty", "plain")  # с терминалом — как ssh в консоли (проверено: так запросы доходят); без — запасной
 STEP_WAIT = 30
 URL_WAIT = 60  # сколько ждать адрес после подключения
 CANDIDATE_WAIT = 8  # ссылка нашлась, но не в строке «… tunneled with tls …» — столько ждём настоящую
@@ -73,9 +73,13 @@ class _AnyListener(dict):
     """
 
     noted = False
+    seen = 0  # первые запросы пишем в лог — видно, что туннель живой
 
     def get(self, key, default=None):
         found = super().get(key)
+        if _AnyListener.seen < 5:
+            _AnyListener.seen += 1
+            log.info("📥 Запрос из интернета через туннель (%s)", _AnyListener.seen)
         if found is None and not self:
             log.warning("localhost.run прислал запрос на %s, а туннель ещё не готов", key)
         if found is None and len(self) == 1:
