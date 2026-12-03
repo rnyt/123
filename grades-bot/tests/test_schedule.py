@@ -313,3 +313,106 @@ async def test_deleting_subject_removes_its_lessons(env) -> None:
     user = await env.repo.get_user(c.id)
     lessons = await env.repo.list_lessons(user.id, user.semester_id)
     assert {x.subject_id for x in lessons} and all(x.weekday != 2 or x.pair != 3 for x in lessons)
+
+
+# ---------------------------------------------------------------- практика
+
+
+def test_practice_days_have_no_pairs_and_shift_the_end() -> None:
+    now = datetime(2026, 11, 11, 15, 0, tzinfo=MINSK)
+    t = table(practices=[(date(2026, 11, 16), date(2026, 11, 29), 9)])
+    assert t.day(date(2026, 11, 16)) == [] and t.practice_on(date(2026, 11, 20))[2] == 9
+    p = progress(t, subj(1, "Матан", hours=72), now)
+    assert p.next == (date(2026, 11, 30), 1) and p.end == date(2027, 1, 18)
+
+
+def test_practice_title_from_text() -> None:
+    from bot.handlers.practice import split_title
+
+    assert split_title("Практика по программированию 02.03–28.03") == "Практика по программированию"
+    assert split_title("с 2 марта по 28 марта") == ""
+    assert split_title("02.03-28.03") == ""
+
+
+async def test_practice_days_grades_and_mark(env) -> None:
+    c: Client = env.client
+    await onboard(c, hours="72", schedule=WEEK)
+    await c.press("🗓 Расписание")
+    await c.press("🏭 Практика")
+    assert "Положению о практике" in c.text and "общей успеваемости" in c.text
+    await c.press("Указать дни практики")
+    await c.press("Технологическая практика")
+    await c.send("какие-то даты")
+    assert "Не понял даты" in c.text
+    await c.send("16.11–29.11")
+    text = c.text
+    assert "Добавил: <b>Технологическая практика</b>, 16.11–29.11" in text
+    assert "начнётся 16.11 (через 5 дней)" in text and "Отметка за практику: <b>ещё не выставлена</b>" in text
+    # Пары в дни практики пропадают, подсчёт часов сдвигается.
+    await c.send("матан")
+    assert "следующая пн 30.11, 1-я пара" in c.text and "Закончится примерно 18.01" in c.text
+    await c.press("Меню")
+    await c.press("🗓 Расписание")
+    for _ in range(5):
+        await c.press("▶️")
+    assert "Пн, 16.11" in c.text and "🏭 <b>Технологическая практика</b> до 29.11 — пар нет" in c.text
+    # Во время практики — строка в главном меню, оценки за практику.
+    env.clock.set_local(2026, 11, 17, 10, 0)
+    await c.send("/menu")
+    assert "🏭 Сейчас практика: Технологическая практика (до 29.11) — пар нет" in c.text
+    await c.send("техн 8 9")
+    assert "Средний за практику: 8,50" in c.text and "идёт: день 2 из 14" in c.text
+    await c.press("Отметка за практику")
+    await c.press("2")
+    assert "ниже 3, это задолженность" in c.text and "Задолженность:</b> практика на 2" in c.text
+    await c.press("Меню")
+    assert "🆘 Задолженности: Технологическая практика (практика на 2)" in c.text
+    await c.send("техн")
+    await c.press("Отметка за практику")
+    await c.send("9")
+    assert "практика сдана ✅" in c.text and "✅ <b>Практика сдана</b>" in c.text
+    user = await env.repo.get_user(c.id)
+    found = {v.name: v for v in await env.repo.views(user)}
+    assert found["Технологическая практика"].mark == 9  # входит в средний балл
+    assert found["Технологическая практика"].status_icon == "🏁"
+
+
+async def test_practice_by_credit_and_prediploma(env) -> None:
+    c: Client = env.client
+    await onboard(c)
+    await c.press("🗓 Расписание")
+    await c.press("🏭 Практика")
+    await c.press("Указать дни практики")
+    await c.press("Преддипломная практика")
+    await c.send("Преддипломная по специальности 01.12–20.12")
+    assert "Преддипломная по специальности" in c.text
+    assert "Для допуска к итоговой аттестации нужна отметка не ниже 3" in c.text
+    await c.press("Отметка за практику")
+    await c.press("Оценивается «зачтено / не зачтено»")
+    await c.press("✅ Зачтено")
+    assert "Практика зачтена" in c.text and "Зачёт за практику: <b>зачтено ✅</b>" in c.text
+    await c.press("📅 Даты практики")
+    await c.send("02.12-21.12")
+    assert "Практика: 02.12–21.12" in c.text
+    await c.press("⚙️ Предмет")
+    assert "🗑 Удалить практику" in c.labels and "ОКР: 1" not in c.labels
+
+
+async def test_practice_is_not_a_lesson_and_not_carried_over(env) -> None:
+    c: Client = env.client
+    await onboard(c)
+    user = await env.repo.get_user(c.id)
+    await env.repo.add_practice(user, "Учебная практика", "study", date(2026, 11, 16), date(2026, 11, 20))
+    await c.press("🗓 Расписание")
+    await c.press("Заполнить расписание")
+    await c.send("Пн: учебн")
+    assert "«учебн» — нет такого предмета" in c.text
+    await c.press("Назад")
+    await c.press("Часы предметов")
+    assert "Учебная практика" not in c.text
+    old = user.semester_id
+    await env.repo.start_new_semester(user)
+    user = await env.repo.get_user(c.id)
+    assert await env.repo.copy_subjects(user, old, user.semester_id) == 4
+    names = [s.name for s in await env.repo.list_subjects(user.id, user.semester_id)]
+    assert "Учебная практика" not in names

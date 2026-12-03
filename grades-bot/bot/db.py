@@ -169,6 +169,15 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX ix_changes_semester ON lesson_changes(semester_id, day);
     """,
+    # v5: практика (учебная, технологическая, преддипломная) — отдельный предмет со своими датами;
+    # в дни практики пар по расписанию нет. Отметку ставит руководитель практики (пост. Совмина № 572).
+    """
+    ALTER TABLE subjects ADD COLUMN practice TEXT;                   -- study | tech | pre | other; NULL — не практика
+    ALTER TABLE subjects ADD COLUMN practice_start TEXT;
+    ALTER TABLE subjects ADD COLUMN practice_end TEXT;
+    ALTER TABLE subjects ADD COLUMN practice_grade INTEGER;          -- отметка за практику
+    ALTER TABLE subjects ADD COLUMN practice_mode TEXT NOT NULL DEFAULT 'mark';  -- mark — отметкой, credit — «зачтено»
+    """,
 ]
 
 

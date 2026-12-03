@@ -10,9 +10,9 @@ from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 
 from . import clock
-from .dates import fmt_day
-from .logic import display_name, local_dt, plural, truncate
-from .models import Subject, User
+from .dates import fmt_day, to_date
+from .logic import DAY_FORMS, display_name, local_dt, plural, truncate
+from .models import PRACTICE_LABEL, Subject, User
 from .schedule import EVEN, ODD, WEEKDAYS, Progress, Timetable, fmt_when, progress
 
 
@@ -31,6 +31,22 @@ def label(s: Subject, limit: int = 22) -> str:
 def typed(s: Subject) -> str:
     """Как предмет удобно набирать в примерах: сокращение или первое слово («Высшая»)."""
     return s.short or truncate(display_name(s.name).split()[0], 20)
+
+
+def practice_phase(s: Subject, today: date) -> str:
+    """«идёт: день 5 из 27, до 28.03» / «начнётся 02.03 (через 3 дня)» / «закончилась 28.03»."""
+    start, end = to_date(s.practice_start), to_date(s.practice_end)
+    if start is None or end is None:
+        return "даты не указаны"
+    if today < start:
+        return f"начнётся {fmt_day(start)} (через {plural((start - today).days, DAY_FORMS)})"
+    if today > end:
+        return f"закончилась {fmt_day(end)}"
+    return f"идёт: день {(today - start).days + 1} из {(end - start).days + 1}, до {fmt_day(end)}"
+
+
+def practice_kind(s: Subject) -> str:
+    return PRACTICE_LABEL.get(s.practice or "", "Практика")
 
 
 def now_local(user: User) -> datetime:
@@ -69,10 +85,16 @@ def _short_names(subjects: Sequence[Subject]) -> dict[int, str]:
 
 def today_line(table: Timetable | None, subjects: Sequence[Subject], user: User) -> str | None:
     """«🏫 Сегодня: Матан, Физика» — или ближайший день с парами, если на сегодня всё."""
-    if table is None or not table.lessons:
+    if table is None:
         return None
     now = now_local(user)
     names = _short_names(subjects)
+    practice = table.practice_on(now.date())
+    if practice is not None and now.date() not in table.changes:
+        title = esc(_names(subjects).get(practice[2], "Практика"))
+        return f"🏭 Сейчас практика: {title} (до {fmt_day(practice[1])}) — пар нет"
+    if not table.lessons:
+        return None
     for shift in range(0, 8):
         day = now.date() + timedelta(days=shift)
         if not table.is_study_day(day) and day not in table.changes:
@@ -90,7 +112,7 @@ def today_line(table: Timetable | None, subjects: Sequence[Subject], user: User)
 
 
 def subject_plan_lines(table: Timetable | None, subject: Subject, user: User) -> list[str]:
-    if table is None:
+    if table is None or subject.practice:
         return []
     has_lessons = any(x.subject_id == subject.id for x in table.lessons)
     if not has_lessons and not any(c.subject_id == subject.id for cs in table.changes.values() for c in cs):

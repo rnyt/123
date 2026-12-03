@@ -29,6 +29,7 @@ from .callbacks import (
     Onb,
     Pick,
     Plan,
+    Prc,
     ProjSet,
     Rem,
     ScaleSet,
@@ -81,7 +82,7 @@ from .models import (
     User,
     Work,
 )
-from .plan_text import subject_plan_lines, today_line
+from .plan_text import practice_kind, practice_phase, subject_plan_lines, today_line
 from .repo import Repo
 
 Row = list[InlineKeyboardButton]
@@ -379,14 +380,18 @@ def _session_block(ov: Overview) -> list[str]:
 
 def _attestation_block(user: User, ov: Overview) -> list[str]:
     failing = [v for v in ov.views if any(p.kind in ADMISSION_KINDS for p in v.problems)]
+    # Задолженности без сессии (например, по практике) — блок сессии их не покажет.
+    debts = [] if ov.session_views or not ov.debts else [
+        "🆘 Задолженности: " + ", ".join(f"{esc(v.label)} ({esc(v.final.note)})" for v in ov.debts if v.final)
+    ]  # fmt: skip
     if not failing:
         if ov.debts:
-            return []
+            return debts
         empty = [esc(v.label) for v in ov.views if v.semester_exact is None and v.final is None]
         if empty:
             return [f"✅ <b>Проблем нет</b> · пока без оценок: {short_list(empty, 5)}"]
         return ["✅ <b>Аттестован по всем предметам!</b>"]
-    lines = [f"❌ <b>Не аттестован / нет допуска: {len(failing)} из {len(ov.views)}</b>"]
+    lines = [*debts, f"❌ <b>Не аттестован / нет допуска: {len(failing)} из {len(ov.views)}</b>"]
     no_okr: list[str] = []
     low_okr: list[str] = []
     works: list[str] = []
@@ -798,12 +803,91 @@ def render_subject(
     return Screen(with_notice(notice, lines), markup(rows))
 
 
+def render_practice(user: User, v: SubjectView, notice: str | None, top_rows: Sequence[Row]) -> Screen:
+    """Карточка практики: даты, текущие оценки, отметка руководителя практики."""
+    s = v.subject
+    kind = practice_kind(s)
+    about = practice_phase(s, today_for(user))
+    if kind != v.name:
+        about = f"{kind} · {about}"
+    lines = [subject_title(v), f"<i>{esc(about)}</i>", ""]
+    if v.regular:
+        lines.append("📝 " + grades_line([g.value for g in v.regular]))
+        lines.append(f"📊 Средний за практику: {fmt_num(v.semester_exact)}")
+    else:
+        lines.append("📝 Оценок за практику пока нет")
+    final = v.final
+    if v.practice_by_credit:
+        state = "ещё нет" if final is None else ("зачтено ✅" if final.kind == "pass" else "не зачтено ❌")
+        lines.append(f"🏁 Зачёт за практику: <b>{state}</b>")
+    else:
+        value = s.practice_grade
+        lines.append(f"🏁 Отметка за практику: <b>{value if value is not None else 'ещё не выставлена'}</b>")
+    lines.append("")
+    if final is not None and final.kind == "debt":
+        lines += [
+            f"🆘 <b>Задолженность:</b> {esc(final.note)} — практику нужно пройти повторно.",
+            "<i>Порядок повторного прохождения определяет колледж.</i>",
+        ]
+    elif final is not None:
+        lines.append("✅ <b>Практика сдана</b>")
+        if s.practice == "pre" and final.kind == "grade":
+            lines.append("🎓 Допуск к итоговой аттестации по практике есть (отметка не ниже 3)")
+    elif s.practice == "pre":
+        lines.append(f"🎓 Для допуска к итоговой аттестации нужна отметка не ниже {user.pass_mark}")
+    lines.append(
+        "<i>Отметку ставит руководитель практики от колледжа: за выполнение программы, защиту дневника и "
+        "отчёта, при положительной характеристике от организации. Она входит в средний балл.</i>"
+    )
+    sid = v.id
+    rows: list[Row] = list(top_rows)
+    rows.append([btn("➕ Оценки", Subj(a="add", id=sid)), btn("🏁 Отметка за практику", Prc(a="mark", s=sid))])
+    tools = [btn("📅 Даты практики", Prc(a="dates", s=sid))]
+    if v.grades:
+        tools.append(btn("✏️ Изменить оценки", Subj(a="edit", id=sid)))
+    rows.append(tools)
+    rows.append([btn("⚙️ Предмет", Subj(a="cfg", id=sid)), btn("🏭 Вся практика", Prc(a="list"))])
+    rows.append([btn("⬅️ Меню", Nav(to="main"))])
+    return Screen(with_notice(notice, lines), markup(rows))
+
+
+async def practice_mark_screen(repo: Repo, user: User, sid: int, notice: str | None = None) -> Screen | None:
+    v = await repo.view(user, sid)
+    if v is None or not v.is_practice:
+        return None
+    s = v.subject
+    lines = [f"🏁 <b>{esc(v.name)}</b>", ""]
+    if v.practice_by_credit:
+        lines.append("Как оценили практику?")
+        rows: list[Row] = [
+            [btn(mark(s.credit is True, "✅ Зачтено"), Prc(a="pass", s=sid)),
+             btn(mark(s.credit is False, "❌ Не зачтено"), Prc(a="fail", s=sid))],
+        ]  # fmt: skip
+    else:
+        current = s.practice_grade
+        lines.append(f"Отметка за практику: <b>{current if current is not None else 'нет'}</b>")
+        lines.append("Нажми отметку или отправь числом.")
+        rows = [
+            [btn(mark(b.text == str(current), b.text), Prc(a="setm", s=sid, v=int(b.text))) for b in row]
+            for row in keypad(user, AddGrade, s=sid)
+        ]
+    lines += ["", f"Отметка от {user.pass_mark} — практика сдана, ниже — задолженность."]
+    if s.practice_grade is not None or s.credit is not None:
+        rows.append([btn("🗑 Убрать", Prc(a="clear", s=sid))])
+    other = "отметкой (1–10)" if v.practice_by_credit else "«зачтено / не зачтено»"
+    rows.append([btn(f"🔁 Оценивается {other}", Prc(a="mode", s=sid))])
+    rows.append([btn("⬅️ Назад", Subj(a="v", id=sid))])
+    return Screen(with_notice(notice, lines), markup(rows))
+
+
 async def subject_screen(
     repo: Repo, user: User, sid: int, notice: str | None = None, top_rows: Sequence[Row] = ()
 ) -> Screen | None:
     v = await repo.view(user, sid)
     if v is None:
         return None
+    if v.is_practice:
+        return render_practice(user, v, notice, top_rows)
     plan = subject_plan_lines(await repo.timetable(user), v.subject, user)
     return render_subject(user, v, notice, top_rows, plan)
 
@@ -1036,6 +1120,22 @@ async def subject_settings_screen(repo: Repo, user: User, sid: int, notice: str 
     s = v.subject
     subjects = await repo.list_subjects(user.id, user.semester_id)
     index = next((i for i, x in enumerate(subjects) if x.id == sid), 0)
+    if v.is_practice:
+        lines = [
+            f"⚙️ <b>{subject_title(v)}</b>",
+            "",
+            f"🏭 {esc(practice_kind(s))} · {practice_phase(s, today_for(user))}",
+            f"🏷 Сокращение: <b>{esc(s.short) if s.short else 'нет'}</b>",
+            f"📍 Место в списке: {index + 1} из {len(subjects)}",
+        ]
+        rows = [
+            [btn("📅 Даты практики", Prc(a="dates", s=sid)), btn("🏁 Отметка", Prc(a="mark", s=sid))],
+            [btn("🏷 Сокращение", Subj(a="short", id=sid)), btn("✏️ Переименовать", Subj(a="ren", id=sid))],
+            [btn("⬆️ Выше", Subj(a="up", id=sid)), btn("⬇️ Ниже", Subj(a="down", id=sid))],
+            [btn("🗑 Удалить практику", Subj(a="del", id=sid))],
+            [btn("⬅️ Назад", Subj(a="v", id=sid))],
+        ]
+        return Screen(with_notice(notice, lines), markup(rows))
     control = v.control
     kind = "общеобразовательный — простое среднее" if s.general else "профессиональный — по п. 22 Правил"
     lines = [

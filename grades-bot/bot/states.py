@@ -38,6 +38,9 @@ class Sch(StatesGroup):
     hours = State()  # часы предметов
     start = State()  # начало занятий
     subj_hours = State()  # часы одного предмета из его настроек (data: sid)
+    prac_new = State()  # даты (и название) новой практики (data: kind)
+    prac_dates = State()  # новые даты практики (data: sid)
+    prac_mark = State()  # отметка за практику текстом (data: sid)
 
 
 class AdmSt(StatesGroup):

@@ -159,3 +159,11 @@ class Plan(CallbackData, prefix="pl"):
 
     a: str
     v: int = 0
+
+
+class Prc(CallbackData, prefix="pr"):
+    """Практика: list, new, kind, mark, setm, pass, fail, clear, mode, dates. s — предмет, v — значение."""
+
+    a: str
+    s: int = 0
+    v: int = 0

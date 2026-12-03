@@ -5,11 +5,20 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date, timedelta
 
-from .callbacks import Nav, Onb, Plan, Subj
+from .callbacks import Nav, Onb, Plan, Prc, Subj
 from .dates import fmt_day
 from .logic import display_name
-from .models import Subject, User
-from .plan_text import _names, _short_names, day_title, label, now_local, typed, week_example
+from .models import PRACTICE_KINDS, PRACTICE_LABEL, Subject, User
+from .plan_text import (
+    _names,
+    _short_names,
+    day_title,
+    label,
+    now_local,
+    practice_phase,
+    typed,
+    week_example,
+)
 from .repo import Repo
 from .schedule import (
     DEFAULT_BELLS,
@@ -48,6 +57,9 @@ def _slot_line(table: Timetable, names: dict[int, str], pair: int, sid: int | No
 
 def day_lines(table: Timetable, names: dict[int, str], day: date) -> list[str]:
     slots = table.day(day, with_cancelled=True)
+    practice = table.practice_on(day)
+    if practice is not None and day not in table.changes:
+        return [f"🏭 <b>{esc(names.get(practice[2], 'Практика'))}</b> до {fmt_day(practice[1])} — пар нет"]
     if not slots:
         if not table.is_study_day(day) and table.session and day >= table.session[0]:
             return ["<i>Занятия закончились — сессия или каникулы.</i>"]
@@ -75,6 +87,8 @@ async def plan_screen(repo: Repo, user: User, offset: int = 0, notice: str | Non
     day = today + timedelta(days=offset)
     lines = ["🗓 <b>Расписание</b>"]
     rows: list[Row] = []
+    if table is not None and not table.lessons and table.practice_on(day) is not None:
+        lines += ["", f"<b>{day_title(day, today)}</b>", *day_lines(table, _names(subjects), day)]
     if table is None or not table.lessons:
         lines += [
             "",
@@ -104,6 +118,7 @@ async def plan_screen(repo: Repo, user: User, offset: int = 0, notice: str | Non
         rows.append([btn("✏️ Изменить расписание", Plan(a="edit"))])
     rows.append([btn("➕ Предмет", Nav(to="add_subj")), btn("🔔 Время пар", Plan(a="bells"))])
     rows.append([btn("⏱ Часы предметов", Plan(a="hours")), btn("📅 Начало занятий", Plan(a="start"))])
+    rows.append([btn("🏭 Практика", Prc(a="list"))])
     rows.append([btn("⬅️ Меню", Nav(to="main"))])
     return Screen(with_notice(notice, lines), markup(rows))
 
@@ -271,7 +286,7 @@ def default_bells_text() -> str:
 
 
 async def hours_screen(repo: Repo, user: User, notice: str | None = None, onboarding: bool = False) -> Screen:
-    subjects = await repo.list_subjects(user.id, user.semester_id)
+    subjects = [s for s in await repo.list_subjects(user.id, user.semester_id) if not s.practice]
     step = "<b>Шаг 4 из 6.</b> " if onboarding and not user.onboarded else ""
     lines = [
         f"{step}⏱ <b>Часы по предметам</b>",
@@ -351,3 +366,60 @@ def subject_hours_prompt(subject: Subject) -> Screen:
         f"Отправь число часов по учебному плану за семестр (пара — {PAIR_HOURS} часа). <code>0</code> — стереть.",
     ]
     return Screen("\n".join(lines), markup([[btn("⬅️ Отмена", Subj(a="cfg", id=subject.id))]]))
+
+
+# ---------------------------------------------------------------- практика
+
+PRACTICE_RULES = [
+    "<i>ℹ️ По Положению о практике учащихся ССО (пост. Совмина № 572):</i>",
+    "<i>• отметку ставит руководитель практики от колледжа — за выполнение программы практики, "
+    "защиту отчётности (дневник, отчёт) и при положительной характеристике от организации;</i>",
+    "<i>• отметка за практику учитывается в общей успеваемости и при назначении стипендии — "
+    "поэтому она входит в средний балл;</i>",
+    "<i>• по преддипломной практике для допуска к итоговой аттестации нужна отметка не ниже 3.</i>",
+]
+
+
+async def practice_list_screen(repo: Repo, user: User, notice: str | None = None) -> Screen:
+    subjects = [s for s in await repo.list_subjects(user.id, user.semester_id) if s.practice]
+    today = now_local(user).date()
+    views = {v.id: v for v in await repo.views(user)}
+    lines = ["🏭 <b>Практика</b>", ""]
+    if subjects:
+        for s in subjects:
+            v = views.get(s.id)
+            mark = v.final.note if v is not None and v.final is not None else "отметки пока нет"
+            lines.append(f"• <b>{esc(display_name(s.name))}</b> — {practice_phase(s, today)} · {esc(mark)}")
+        lines.append("")
+    else:
+        lines += [
+            "Практика — учебная или производственная (технологическая, преддипломная). На время практики "
+            "пар нет: я уберу их из расписания и сдвину подсчёт часов по предметам.",
+            "",
+            "Практика появится среди предметов: туда можно ставить оценки, а в конце — отметку за практику.",
+            "",
+        ]
+    lines += PRACTICE_RULES
+    rows: list[Row] = [[btn(f"🏭 {label(s, 26)}", Subj(a="v", id=s.id))] for s in subjects]
+    rows.append([btn("➕ Указать дни практики", Prc(a="new"))])
+    rows.append([btn("⬅️ Назад", Plan(a="day"))])
+    return Screen(with_notice(notice, lines), markup(rows))
+
+
+def practice_kind_screen() -> Screen:
+    lines = ["🏭 <b>Какая практика?</b>", "", "Выбери вид — потом пришлю, как указать даты."]
+    rows = [[btn(PRACTICE_LABEL[k], Prc(a="kind", v=i))] for i, k in enumerate(PRACTICE_KINDS)]
+    rows.append([btn("⬅️ Назад", Prc(a="list"))])
+    return Screen("\n".join(lines), markup(rows))
+
+
+def practice_dates_prompt(title: str, back: Prc | Subj, notice: str | None = None, new: bool = True) -> Screen:
+    lines = [
+        f"🏭 <b>{esc(title)}</b>",
+        "",
+        "Отправь даты практики, например <code>02.03–28.03</code> или <code>2 марта – 28 марта</code>.",
+    ]
+    if new:
+        lines.append("Можно со своим названием: <code>Практика по программированию 02.03–28.03</code>.")
+    lines += ["", "В эти дни пар по расписанию не будет."]
+    return Screen(with_notice(notice, lines), markup([[btn("⬅️ Отмена", back)]]))

@@ -26,6 +26,18 @@ FINAL_EXAM = "exam"  # отметка за экзамен окончательн
 CALC_SSO = "sso"  # п. 22 Правил: ОКР, курсовой и среднее текущих — отдельными слагаемыми
 CALC_MEAN = "mean"  # простое среднее всех отметок
 
+# Практика (Положение о практике учащихся ССО, пост. Совмина № 572): учебная и производственная —
+# технологическая и преддипломная. В дни практики учебных занятий по расписанию нет.
+PRACTICE_KINDS = ("study", "tech", "pre", "other")
+PRACTICE_LABEL = {
+    "study": "Учебная практика",
+    "tech": "Технологическая практика",
+    "pre": "Преддипломная практика",
+    "other": "Практика",
+}
+PRACTICE_ICON = "🏭"
+PRACTICE_MARK, PRACTICE_CREDIT = "mark", "credit"
+
 
 class Row:
     """Сборка dataclass из строки SQLite: поля берутся по имени, флаги — в bool."""
@@ -126,6 +138,11 @@ class Subject(Row):
     general: bool
     prev_marks: str | None = None  # отметки за прошлые семестры: «7» или «7 8»
     hours: int | None = None  # часов по учебному плану за семестр
+    practice: str | None = None  # вид практики (PRACTICE_KINDS); None — обычный предмет
+    practice_start: str | None = None
+    practice_end: str | None = None
+    practice_grade: int | None = None  # отметка за практику от руководителя практики
+    practice_mode: str = PRACTICE_MARK  # mark — отметкой, credit — «зачтено / не зачтено»
 
     BOOL = frozenset({"credit", "project", "general"})
     NULLABLE_BOOL = frozenset({"credit"})

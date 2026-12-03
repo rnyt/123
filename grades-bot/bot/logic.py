@@ -27,6 +27,8 @@ from .models import (
     LAB,
     NONE,
     PRAC,
+    PRACTICE_CREDIT,
+    PRACTICE_ICON,
     Grade,
     Subject,
     User,
@@ -607,7 +609,17 @@ class SubjectView:
 
     @cached_property
     def icon(self) -> str:
+        if self.subject.practice and split_icon(self.subject.name)[0] is None:
+            return PRACTICE_ICON
         return subject_icon(self.subject.name)
+
+    @property
+    def is_practice(self) -> bool:
+        return bool(self.subject.practice)
+
+    @property
+    def practice_by_credit(self) -> bool:
+        return self.is_practice and self.subject.practice_mode == PRACTICE_CREDIT
 
     @cached_property
     def name(self) -> str:
@@ -805,6 +817,12 @@ class SubjectView:
                 result.append(Problem("project_missing"))
             elif self.subject.project_grade < self.pass_mark:
                 result.append(Problem("project_low", value=self.subject.project_grade))
+        if self.is_practice:
+            # У практики решает отметка руководителя практики, а не среднее текущих.
+            final = self.final
+            if final is not None and final.kind == "debt":
+                result.append(Problem("practice_failed", value=final.value or 0))
+            return result
         if self.semester_grade is not None and self.semester_grade < self.pass_mark:
             result.append(Problem("semester_low", value=self.semester_grade))
         exam = self.subject.exam_grade
@@ -840,6 +858,8 @@ class SubjectView:
     @cached_property
     def final(self) -> Final | None:
         """Итог за семестр или None, если ещё рано."""
+        if self.is_practice:
+            return self.practice_final
         control = self.control
         if control in (EXAM, DIFF):
             exam = self.subject.exam_grade
@@ -864,6 +884,20 @@ class SubjectView:
         if self.semester_grade < self.pass_mark:
             return Final("debt", self.semester_grade, f"за семестр {self.semester_grade}")
         return Final("grade", self.semester_grade, "за семестр")
+
+    @property
+    def practice_final(self) -> Final | None:
+        """Итог практики — отметка руководителя практики (или «зачтено»), а не среднее текущих."""
+        if self.practice_by_credit:
+            if self.subject.credit is None:
+                return None
+            return Final("pass", None, "практика зачтена") if self.subject.credit else Final("debt", None, "практика не зачтена")
+        grade = self.subject.practice_grade
+        if grade is None:
+            return None
+        if grade < self.pass_mark:
+            return Final("debt", grade, f"практика на {grade}")
+        return Final("grade", grade, f"практика {grade}")
 
     @property
     def exam_pending(self) -> bool:
@@ -918,12 +952,14 @@ class SubjectView:
                 lines.append(f"{self.control_label} на {p.value} — нужна пересдача")
             elif p.kind == "credit_failed":
                 lines.append("зачёт не сдан — нужна пересдача")
+            elif p.kind == "practice_failed":
+                lines.append("практика не сдана — нужно пройти повторно")
         return lines
 
     @property
     def status_icon(self) -> str:
         """🏁 — экзамен/зачёт сдан, ❌ — есть проблемы, ▫️ — оценок ещё нет, ✅ — всё в порядке."""
-        if self.has_session and self.final is not None and self.final.done:
+        if (self.has_session or self.is_practice) and self.final is not None and self.final.done:
             return "🏁"
         if self.problems:
             return "❌"

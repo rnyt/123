@@ -258,6 +258,10 @@ class Timetable:
     flip: bool = False
     session: tuple[date, date] | None = None
     holidays: tuple[date, date] | None = None
+    practices: Sequence[tuple[date, date, int]] = ()  # (с, по, предмет-практика): пар в эти дни нет
+
+    def practice_on(self, day: date) -> tuple[date, date, int] | None:
+        return next((p for p in self.practices if p[0] <= day <= p[1]), None)
 
     @staticmethod
     def group_changes(changes: Sequence[Change]) -> dict[date, list[Change]]:
@@ -292,17 +296,17 @@ class Timetable:
         return sorted(found, key=lambda s: s.pair)
 
     def is_study_day(self, day: date) -> bool:
-        if day < self.start:
+        if day < self.start or self.practice_on(day) is not None:
             return False
         if self.session and self.session[0] <= day:
             return False
         return not (self.holidays and self.holidays[0] <= day <= self.holidays[1])
 
     def day(self, day: date, with_cancelled: bool = False) -> list[Slot]:
-        """Пары на день с учётом замен."""
+        """Пары на день с учётом замен и практики (в дни практики пар нет, если не внесены замены)."""
         changed = self.changes.get(day)
         if changed is None:
-            return self.planned(day)
+            return [] if self.practice_on(day) is not None else self.planned(day)
         plan = {s.pair: s.subject_id for s in self.planned(day)}
         given = {c.pair: c.subject_id for c in changed if c.pair > 0}
         slots = []

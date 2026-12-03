@@ -38,6 +38,11 @@ def _clamp(offset: int) -> int:
     return max(-MAX_OFFSET, min(MAX_OFFSET, offset))
 
 
+async def lesson_subjects(ctx: Ctx) -> list:
+    """Предметы, которые бывают парами в расписании и считаются часами (без практики)."""
+    return [s for s in await ctx.repo.list_subjects(ctx.user.id, ctx.user.semester_id) if not s.practice]
+
+
 def problems_notice(problems: list[str], limit: int = 6) -> str:
     shown = [f"• {esc(p)}" for p in problems[:limit]]
     if len(problems) > limit:
@@ -52,7 +57,7 @@ def saved_notice(days: dict[int, list], count: int) -> str:
 
 async def save_week(ctx: Ctx, text: str) -> tuple[bool, str]:
     """Сохранить расписание на неделю из текста. (успех, сообщение)."""
-    subjects = await ctx.repo.list_subjects(ctx.user.id, ctx.user.semester_id)
+    subjects = await lesson_subjects(ctx)
     if not subjects:
         return False, "Сначала добавь предметы — «➕ Предмет»."
     if not has_day_prefix(text):
@@ -130,7 +135,7 @@ async def plan_weekday_text(message: Message, ctx: Ctx) -> None:
         else:
             await ctx.show(message, await ps.weekday_screen(ctx.repo, ctx.user, wd, notice))
         return
-    subjects = await ctx.repo.list_subjects(ctx.user.id, ctx.user.semester_id)
+    subjects = await lesson_subjects(ctx)
     parsed = parse_day(text, subjects)
     if parsed.problems and not parsed.entries:
         await ctx.show(message, await ps.weekday_screen(ctx.repo, ctx.user, wd, problems_notice(parsed.problems)))
@@ -201,7 +206,7 @@ async def plan_change_text(message: Message, ctx: Ctx) -> None:
     offset = int((await ctx.data()).get("off") or 0)
     text = (message.text or "").strip()
     today = now_local(ctx.user).date()
-    subjects = await ctx.repo.list_subjects(ctx.user.id, ctx.user.semester_id)
+    subjects = await lesson_subjects(ctx)
     target = parse_date(text, today) if not any(ch.isalpha() for ch in text) else None
     if target is None and len(text.split()) <= 3:
         target = parse_date(text, today)  # «15 ноября»
@@ -255,7 +260,7 @@ async def plan_bells_text(message: Message, ctx: Ctx) -> None:
 
 
 async def save_hours(ctx: Ctx, text: str) -> str:
-    subjects = await ctx.repo.list_subjects(ctx.user.id, ctx.user.semester_id)
+    subjects = await lesson_subjects(ctx)
     hours, problems = parse_hours(text, subjects)
     parts = []
     if hours:

@@ -38,7 +38,7 @@ _SEMESTER_FIELDS = {
 }  # fmt: skip
 _SUBJECT_FIELDS = {
     "name", "short", "okr_count", "control", "exam_grade", "credit", "project", "project_grade", "general",
-    "prev_marks", "hours",
+    "prev_marks", "hours", "practice", "practice_start", "practice_end", "practice_grade", "practice_mode",
 }  # fmt: skip
 HAS_LETTERS = re.compile(r"[^\W\d_]")
 
@@ -220,6 +220,7 @@ class Repo:
         if not views or not await self.get_semester(user.id, to_sem):
             return 0
         ts = clock.now()
+        views = [v for v in views if not v.subject.practice]  # практика — своя в каждом семестре
         async with self.tx() as db:
             for pos, v in enumerate(views):
                 s = v.subject
@@ -240,6 +241,8 @@ class Repo:
             return {}
         result: dict[str, str] = {}
         for v in await self.views(user, previous.id):
+            if v.subject.practice:
+                continue
             carry = v.carry
             if not carry:
                 continue
@@ -311,6 +314,15 @@ class Repo:
             )
         return cur.rowcount
 
+    async def add_practice(self, user: User, name: str, kind: str, start: date, end: date) -> Subject | None:
+        """Практика — отдельный предмет: без ОКР, со своими датами. None — такое название уже есть."""
+        added, _ = await self.add_subjects(user, [name], okr_count=0)
+        if not added:
+            return None
+        return await self.update_subject(
+            user, added[0].id, practice=kind, practice_start=start.isoformat(), practice_end=end.isoformat()
+        )
+
     async def set_hours(self, user: User, hours: dict[int, int | None]) -> int:
         own = await self._own_subject_ids(user)
         async with self.tx() as db:
@@ -328,7 +340,14 @@ class Repo:
             return None
         lessons = await self.list_lessons(user.id, semester.id)
         changes = await self.list_changes(user.id, semester.id)
+        practices = []
+        for s in await self.list_subjects(user.id, semester.id):
+            if s.practice:
+                span = _range(s.practice_start, s.practice_end)
+                if span:
+                    practices.append((span[0], span[1], s.id))
         return Timetable(
+            practices=practices,
             lessons=lessons,
             changes=Timetable.group_changes(changes),
             start=await self.study_start(user, semester),

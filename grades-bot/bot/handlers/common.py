@@ -151,10 +151,13 @@ async def apply_grades(event: Event, ctx: Ctx, subject: Subject, values: Sequenc
     pluses = ", ".join(f"+{v}" for v in values)
     old = before.semester_exact if before else None
     new = after.semester_exact if after else None
+    what = "средний за практику" if subject.practice else "за семестр"
     if old is not None and fmt_num(old) == fmt_num(new):
-        change = f"за семестр не изменилось: <b>{fmt_num(new)}</b>"
+        change = f"{what} не изменился: <b>{fmt_num(new)}</b>" if subject.practice else f"{what} не изменилось: <b>{fmt_num(new)}</b>"
+    elif old is None:
+        change = f"{what}: <b>{fmt_num(new)}</b>"
     else:
-        change = f"за семестр {fmt_num(old)} → <b>{fmt_num(new)}</b>"
+        change = f"{what} {fmt_num(old)} → <b>{fmt_num(new)}</b>"
     notice = f"✅ <b>{esc(display_name(subject.name))}</b>: {pluses} · {change}"
     undo = [[btn("↩️ Отменить", UndoGrades(s=subject.id, a=ids[0], b=ids[-1]))]]
     await go_subject(event, ctx, subject.id, notice, undo)
