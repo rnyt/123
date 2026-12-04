@@ -205,6 +205,26 @@ async def test_phone_app_without_telegram(env, monkeypatch) -> None:
         )
 
 
+async def test_page_carries_chosen_icon(env, monkeypatch) -> None:
+    """iPhone берёт значок из HTML при «На экран „Домой“» — страница по личной ссылке уже с выбранной иконкой."""
+    from bot import screens
+
+    await _ready(env)
+    monkeypatch.setattr(screens, "WEBAPP_URL", "https://steep-heron.example.com")
+    app = make_app(env.repo, TOKEN, bot=env.bot)
+    tma = {"Authorization": "tma " + init_data()}
+    async with TestClient(TestServer(app)) as http:
+        await http.post("/api/do", headers=tma, json={"op": "phone_link"})
+        key = env.client.panel.text.split("?key=")[1].split()[0]
+        await http.post("/api/do", headers=tma, json={"op": "look", "look": {"icon": "sakura"}})
+        html = await (await http.get("/?key=" + key)).text()
+        assert 'href="/icons/sakura-180.png"' in html and "manifest.webmanifest?icon=sakura" in html
+        plain = await (await http.get("/")).text()
+        assert 'href="/icons/bars-180.png"' in plain
+        assert 'href="/icons/star-180.png"' in await (await http.get("/?icon=star")).text()
+        assert 'href="/icons/bars-180.png"' in await (await http.get("/?key=nope")).text()
+
+
 async def test_phone_link_needs_stable_address(env, monkeypatch) -> None:
     from bot import screens
 

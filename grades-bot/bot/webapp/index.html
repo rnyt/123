@@ -1820,8 +1820,13 @@ function delMine(i) { const x = LOOK.saved[i]; confirmBox("Удалить сти
 
 const ICONS = { bars: "Столбики", ring: "Кольцо", star: "Звезда", book: "Книга", cap: "Выпускник", neon: "Неон", check: "Галочка", sakura: "Сакура", bolt: "Молния", planet: "Планета", mono: "A+", orb: "Сфера", paper: "Бумага", sunset: "Закат" };
 function iconGrid() {
-  return `<div class="icons">${Object.entries(ICONS).map(([k, t]) => `<button class="ic ${LOOK.icon === k ? "on" : ""}" onclick="setLook('icon','${k}')"><img src="/icons/${k}-180.png" alt="" loading="lazy"><span>${t}</span></button>`).join("")}</div>
+  return `<div class="icons">${Object.entries(ICONS).map(([k, t]) => `<button class="ic ${LOOK.icon === k ? "on" : ""}" onclick="pickIcon('${k}')"><img src="/icons/${k}-180.png" alt="" loading="lazy"><span>${t}</span></button>`).join("")}</div>
     <div class="help">${IN_TG ? "Иконка — для приложения на экране «Домой». Выбери и нажми «📲 На экран «Домой»» во вкладке «Ещё»: ссылка откроется уже с ней." : "Чтобы иконка на экране поменялась: удали старую иконку (подержи → «Удалить закладку») и снова «Поделиться» → «На экран „Домой“» — iPhone возьмёт новую."}</div>`;
+}
+function pickIcon(k) {
+  setLook("icon", k);
+  clearTimeout(lookTimer); pushLook(0);  // сразу на сервер: страница по личной ссылке отдаётся уже с этой иконкой
+  toast(IN_TG ? "🖼 Выбрал. Теперь «Ещё» → «📲 На экран «Домой»» — значок из Telegram всегда с аватаркой бота" : "🖼 Выбрал. Удали старый значок с экрана и добавь заново — iPhone возьмёт новый");
 }
 function openIcons() { openSheet(() => `<h2 style="margin:4px 0 10px">🖼 Иконка приложения</h2>${iconGrid()}<div class="row" style="margin-top:12px"><button class="btn" onclick="closeSheet()">Готово</button></div>`); }
 

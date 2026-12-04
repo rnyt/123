@@ -378,23 +378,42 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
 
     page_cache: dict[str, Any] = {}
 
-    def page_bytes() -> tuple[bytes, bytes, str]:
-        """Страница, она же в gzip (в ~4 раза меньше — бесплатный туннель медленный) и её метка ETag."""
+    def page_bytes(icon: str = "bars") -> tuple[bytes, bytes, str]:
+        """Страница, она же в gzip (в ~4 раза меньше — бесплатный туннель медленный) и её метка ETag.
+
+        Иконку вписываем прямо в HTML: iPhone берёт её из страницы при «На экран „Домой“»,
+        а не из того, что поменял скрипт."""
         mtime = PAGE.stat().st_mtime_ns
         if page_cache.get("mtime") != mtime:
+            page_cache.clear()
+            page_cache["mtime"] = mtime
+        if icon not in page_cache:
             import gzip
 
             raw = PAGE.read_bytes()
-            page_cache.update(
-                mtime=mtime,
-                raw=raw,
-                gz=gzip.compress(raw, 9),
-                etag='"' + hashlib.sha1(raw).hexdigest()[:16] + '"',
-            )
-        return page_cache["raw"], page_cache["gz"], page_cache["etag"]
+            if icon != "bars":
+                raw = raw.replace(b'href="/icons/bars-180.png"', f'href="/icons/{icon}-180.png"'.encode(), 1)
+            raw = raw.replace(b'href="/manifest.webmanifest"', f'href="/manifest.webmanifest?icon={icon}"'.encode(), 1)
+            page_cache[icon] = (raw, gzip.compress(raw, 9), '"' + hashlib.sha1(raw).hexdigest()[:16] + '"')
+        return page_cache[icon]
+
+    async def page_icon(request: web.Request) -> str:
+        """Иконка из «Оформления» владельца личной ссылки (?key=…) или из ?icon=…"""
+        from ..look import ICONS, load
+
+        key = request.query.get("key", "").strip()
+        if key:
+            with suppress(Exception):
+                user = await repo.user_by_web_key(webkey.key_hash(key))
+                if user is not None:
+                    name = load(user.look).get("icon")
+                    if name in ICONS:
+                        return name
+        name = request.query.get("icon", "")
+        return name if name in ICONS else "bars"
 
     async def page(request: web.Request) -> web.Response:
-        raw, gz, etag = page_bytes()
+        raw, gz, etag = page_bytes(await page_icon(request))
         headers = {"Cache-Control": "no-cache", "ETag": etag, "Vary": "Accept-Encoding"}
         if request.headers.get("If-None-Match") == etag:
             return web.Response(status=304, headers=headers)  # не менялась — Telegram возьмёт из кэша
