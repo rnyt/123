@@ -66,3 +66,23 @@ def test_tunnel_memory_limit(monkeypatch) -> None:
     assert env["GOMEMLIMIT"] == "24MiB" and env["GOGC"] == "50"
     monkeypatch.setenv("GOMEMLIMIT", "64MiB")  # своё значение в .env не перетираем
     assert tunnel_env()["GOMEMLIMIT"] == "64MiB"
+
+
+def test_config_hosting_public_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Public URL хостинга (fps.ms): адрес без https:// и порт сервера из SERVER_PORT."""
+    monkeypatch.setenv("BOT_TOKEN", "123:abc")
+    monkeypatch.setenv("WEBAPP_URL", "steep-heron.example.ms/")
+    for name in ("WEBAPP_PORT", "PORT", "WEBAPP_HOST"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SERVER_PORT", "11705")
+    config = load_config()
+    assert (config.webapp_url, config.webapp_host, config.webapp_port) == (
+        "https://steep-heron.example.ms",
+        "0.0.0.0",
+        11705,
+    )
+    monkeypatch.setenv("WEBAPP_PORT", "8080")  # 8080 из шаблона .env не мешает
+    assert load_config().webapp_port == 11705
+    monkeypatch.delenv("WEBAPP_PORT")
+    monkeypatch.setenv("WEBAPP_URL", "auto")  # для туннеля порт хостинга не нужен
+    assert load_config().webapp_port == 8080

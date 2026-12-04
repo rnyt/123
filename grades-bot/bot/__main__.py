@@ -72,6 +72,16 @@ async def start_tunnel(bot: Bot, config: Config, panel: Panel) -> None:
     await run_tunnel(tunnel_command(binary, config.webapp_port or 8080), on_url)
 
 
+async def refresh_buttons(bot: Bot, panel: Panel, url: str) -> None:
+    """Постоянный адрес: кнопки в чатах, оставшиеся от туннеля, переставить на него (один раз при запуске)."""
+    try:
+        count = await panel.refresh_app_buttons(bot, url)
+    except Exception:  # noqa: BLE001
+        log.warning("Не обновил кнопки приложения в чатах", exc_info=True)
+    else:
+        log.info("📱 Кнопки приложения в чатах обновлены: %s", count)
+
+
 async def run(config: Config) -> None:
     db = await connect(config.db_path)
     repo = Repo(db, default_tz=config.default_tz)
@@ -103,8 +113,10 @@ async def run(config: Config) -> None:
             log.info("📱 Mini App выключено — чтобы включить, добавь в .env строку WEBAPP_URL=auto")
         if tunnel:
             tasks.append(asyncio.create_task(start_tunnel(bot, config, dp["panel"])))
-        else:
+        elif config.webapp_url:
             await setup_menu_button(bot, config.webapp_url)
+            log.info("📱 Mini App: постоянный адрес %s (порт %s)", config.webapp_url, config.webapp_port)
+            tasks.append(asyncio.create_task(refresh_buttons(bot, dp["panel"], config.webapp_url)))
         tasks.append(asyncio.create_task(reminder_loop(bot, repo, dp["panel"], storage, config.reminder_check_seconds)))
         tasks.append(asyncio.create_task(site_loop(bot, repo)))
         log.info("Бот @%s запущен. Владелец: %s. База: %s", me.username, config.owner, config.db_path)

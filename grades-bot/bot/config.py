@@ -114,12 +114,19 @@ def load_config() -> Config:
     webapp_url = os.getenv("WEBAPP_URL", "").strip().rstrip("/") or None
     if webapp_url and webapp_url.lower() == "auto":
         webapp_url = "auto"
-    elif webapp_url and not webapp_url.startswith("https://"):
+    elif webapp_url and "://" not in webapp_url and "." in webapp_url:
+        webapp_url = "https://" + webapp_url  # вставили адрес без https:// — допишем сами
+    if webapp_url and webapp_url != "auto" and not webapp_url.startswith("https://"):
         raise SystemExit(
             "WEBAPP_URL должен начинаться с https:// (Telegram открывает Mini App только по HTTPS) "
             "или быть auto — тогда бот сам сделает бесплатный адрес через Cloudflare."
         )
-    port_text = (os.getenv("WEBAPP_PORT") or (os.getenv("PORT") if webapp_url else "") or "").strip()
+    # Свой адрес хостинга (например, Public URL на fps.ms) ведёт на порт сервера — SERVER_PORT в Pterodactyl.
+    hosting_port = os.getenv("PORT") or (os.getenv("SERVER_PORT") if webapp_url != "auto" else None)
+    own_port = os.getenv("WEBAPP_PORT", "").strip()
+    if own_port == "8080" and webapp_url != "auto" and os.getenv("SERVER_PORT"):
+        own_port = ""  # 8080 из шаблона .env, а Public URL хостинга ведёт на порт сервера
+    port_text = (own_port or (hosting_port if webapp_url else "") or "").strip()
     webapp_port = (int(port_text) if port_text.isdigit() else 8080) if webapp_url else None
 
     return Config(
