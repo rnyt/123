@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qsl
 
-from .. import clock, screens
+from .. import clock, screens, webkey
 from ..dates import fmt_range
 from ..logic import Overview, display_name
 from ..models import PRACTICE_LABEL, User
@@ -328,10 +328,14 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
 
     async def auth(request: web.Request) -> User:
         header = request.headers.get("Authorization", "")
+        if header.lower().startswith(webkey.PREFIX):
+            return await key_auth(header[len(webkey.PREFIX) :])
         init_data = header[4:] if header.lower().startswith("tma ") else request.headers.get("X-Init-Data", "")
         tg_user = check_init_data(init_data, token)
         if tg_user is None:
-            raise web.HTTPUnauthorized(text=json.dumps({"error": "Открой приложение из Telegram"}))
+            raise web.HTTPUnauthorized(
+                text=json.dumps({"error": "Открой приложение из Telegram или по личной ссылке из бота"})
+            )
         uid = tg_user["id"]
         user = await repo.get_user(uid)
         if user is None or user.blocked:
@@ -339,6 +343,21 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
         if access is not None:
             is_owner, _ = await access.check_owner(uid, tg_user.get("username"))
             if not await access.allowed(uid, tg_user.get("username"), is_owner):
+                raise web.HTTPForbidden(text=json.dumps({"error": "Нет доступа — попроси владельца бота"}))
+        return user
+
+    async def key_auth(key: str) -> User:
+        """Вход с экрана «Домой», без Telegram: по ключу из личной ссылки."""
+        user = await repo.user_by_web_key(webkey.key_hash(key)) if key.strip() else None
+        if user is None:
+            raise web.HTTPUnauthorized(
+                text=json.dumps({"error": "Ссылка устарела — возьми новую в боте: «Ещё» → «📲 На экран «Домой»»"})
+            )
+        if user.blocked:
+            raise web.HTTPForbidden(text=json.dumps({"error": "Сначала напиши боту /start"}))
+        if access is not None:
+            is_owner, _ = await access.check_owner(user.id, user.username)
+            if not await access.allowed(user.id, user.username, is_owner):
                 raise web.HTTPForbidden(text=json.dumps({"error": "Нет доступа — попроси владельца бота"}))
         return user
 
@@ -377,6 +396,32 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
             headers["Content-Encoding"] = "gzip"
             return web.Response(body=gz, content_type="text/html", charset="utf-8", headers=headers)
         return web.Response(body=raw, content_type="text/html", charset="utf-8", headers=headers)
+
+    manifest = {
+        "name": "Оценки",
+        "short_name": "Оценки",
+        # start_url не задаём: телефон запомнит адрес страницы вместе с личным ключом (?key=…)
+        "display": "standalone",
+        "background_color": "#5856d6",
+        "theme_color": "#5856d6",
+        "icons": [
+            {"src": "/icon-180.png", "sizes": "180x180", "type": "image/png"},
+            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+        ],
+    }
+
+    async def manifest_view(request: web.Request) -> web.Response:
+        return web.json_response(manifest, content_type="application/manifest+json")
+
+    def icon_view(name: str):
+        path = PAGE.with_name(name)
+
+        async def view(request: web.Request) -> web.Response:
+            return web.Response(
+                body=path.read_bytes(), content_type="image/png", headers={"Cache-Control": "max-age=86400"}
+            )
+
+        return view
 
     async def state(request: web.Request) -> web.Response:
         user = await auth(request)
@@ -472,6 +517,10 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
     app.on_response_prepare.append(app_url)
     app.router.add_get("/", page)
     app.router.add_get("/api/where", where)
+    app.router.add_get("/manifest.webmanifest", manifest_view)
+    for name in ("icon-180.png", "icon-512.png"):
+        app.router.add_get("/" + name, icon_view(name))
+    app.router.add_get("/apple-touch-icon.png", icon_view("icon-180.png"))
     app.router.add_get("/api/state", state)
     app.router.add_post("/api/grades", add)
     app.router.add_post("/api/undo", undo)

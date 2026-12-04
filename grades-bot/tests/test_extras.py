@@ -169,3 +169,44 @@ async def test_page_learns_new_tunnel_address(env, monkeypatch) -> None:
         assert (await resp.json())["url"] == "https://new123.app.lhr.life"
         state = await http.get("/api/state", headers={"Authorization": "tma " + init_data()})
         assert state.headers["X-App-Url"] == "https://new123.app.lhr.life"
+
+
+async def test_phone_app_without_telegram(env, monkeypatch) -> None:
+    """Приложение с экрана «Домой»: личная ссылка с ключом, вход без Telegram, новая ссылка отменяет старую."""
+    from bot import screens
+
+    await _ready(env, {"Физика": [8]})
+    monkeypatch.setattr(screens, "WEBAPP_URL", "https://steep-heron.example.com")
+    app = make_app(env.repo, TOKEN, bot=env.bot)
+    tma = {"Authorization": "tma " + init_data()}
+    async with TestClient(TestServer(app)) as http:
+        resp = await http.post("/api/do", headers=tma, json={"op": "phone_link"})
+        assert resp.status == 200, await resp.text()
+        text = env.client.panel.text
+        assert "Safari" in text and "https://steep-heron.example.com/?key=" in text
+        key = text.split("?key=")[1].split()[0]
+        assert (await env.repo.get_user(777)).web_key != key  # в базе только хэш
+
+        state = await http.get("/api/state", headers={"Authorization": "key " + key})
+        assert state.status == 200 and (await state.json())["subjects"]
+        bad = await http.get("/api/state", headers={"Authorization": "key nope"})
+        assert bad.status == 401 and "устарела" in (await bad.json())["error"]
+
+        await http.post("/api/do", headers=tma, json={"op": "phone_link"})  # новая ссылка — старая не работает
+        assert (await http.get("/api/state", headers={"Authorization": "key " + key})).status == 401
+
+        manifest = await (await http.get("/manifest.webmanifest")).json()
+        assert manifest["display"] == "standalone" and "start_url" not in manifest
+        icon = await http.get("/apple-touch-icon.png")
+        assert icon.status == 200 and (await icon.read()).startswith(b"\x89PNG")
+
+
+async def test_phone_link_needs_stable_address(env, monkeypatch) -> None:
+    from bot import screens
+
+    await _ready(env)
+    monkeypatch.setattr(screens, "WEBAPP_URL", "https://abc.app.lhr.life")
+    app = make_app(env.repo, TOKEN, bot=env.bot)
+    async with TestClient(TestServer(app)) as http:
+        resp = await http.post("/api/do", headers={"Authorization": "tma " + init_data()}, json={"op": "phone_link"})
+        assert resp.status == 400 and "постоянный адрес" in (await resp.json())["error"]

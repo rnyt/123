@@ -41,7 +41,7 @@ async def test_api_state_and_grades(env) -> None:
     app = make_app(env.repo, TOKEN)
     async with TestClient(TestServer(app)) as http:
         page = await http.get("/")
-        assert page.status == 200 and "Мой семестр" in await page.text()
+        assert page.status == 200 and "<title>Оценки</title>" in await page.text()
 
         assert (await http.get("/api/state")).status == 401
         bad = await http.get("/api/state", headers={"Authorization": "tma " + init_data(token="1:x")})

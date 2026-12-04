@@ -636,6 +636,21 @@ async def op_digest_test(repo: Repo, user: User, r: Req, bot: Bot | None) -> str
     raise ApiError("На ближайшую неделю пар нет — сводке нечего показать")
 
 
+@op("phone_link")
+async def op_phone_link(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
+    """Личная ссылка на приложение вне Telegram (для экрана «Домой»). Старая перестаёт работать."""
+    from .. import screens, webkey
+
+    if bot is None:
+        raise ApiError("Сейчас не получится")
+    if not webkey.stable(screens.WEBAPP_URL):
+        raise ApiError("Нужен постоянный адрес приложения (WEBAPP_URL в .env), а сейчас он временный")
+    key = webkey.new_key()
+    await repo.update_user(user.id, web_key=webkey.key_hash(key))
+    await bot.send_message(user.id, webkey.phone_text(f"{screens.WEBAPP_URL}/?key={key}"))
+    return "📲 Прислал ссылку в чат — открой её в Safari"
+
+
 @op("export")
 async def op_export(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
     if bot is None:

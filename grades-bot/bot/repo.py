@@ -32,7 +32,7 @@ _USER_FIELDS = {
     "skip_sunday", "works_reminders", "tz", "clean_chat", "panel_msg_id", "last_data_at",
     "last_reminded_at", "snooze_until", "blocked", "final_mode", "calc_mode", "bells", "subgroup",
     "src_url", "src_group", "src_hash", "src_seen", "chg_url", "chg_auto", "chg_seen",
-    "digest_on", "digest_time", "digest_seen", "stip_base", "stip_rules",
+    "digest_on", "digest_time", "digest_seen", "stip_base", "stip_rules", "web_key",
 }  # fmt: skip
 _SEMESTER_FIELDS = {
     "title", "course", "term", "session_start", "session_end", "holidays_start", "holidays_end",
@@ -108,6 +108,10 @@ class Repo:
 
     async def get_user(self, uid: int) -> User | None:
         row = await self._one("SELECT * FROM users WHERE id = ?", (uid,))
+        return User.from_row(row) if row else None
+
+    async def user_by_web_key(self, key_hash: str) -> User | None:
+        row = await self._one("SELECT * FROM users WHERE web_key = ?", (key_hash,))
         return User.from_row(row) if row else None
 
     async def ensure_user(self, uid: int, name: str = "", username: str | None = None) -> User:

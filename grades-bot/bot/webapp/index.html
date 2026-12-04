@@ -3,7 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>Мой семестр</title>
+<title>Оценки</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Оценки">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script>window.START_HASH = location.hash; /* данные входа Telegram — нужны при переезде на новый адрес */</script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
@@ -312,10 +318,21 @@ async function where() {
   try { const r = await fetch("/api/where", { cache: "no-store" }); follow(r.headers.get("X-App-Url")); } catch (e) {}
 }
 
+/* Вход: в Telegram — подписью Telegram, с экрана «Домой» — личным ключом из ссылки (?key=…). */
+const WEB_KEY = (() => {
+  const fromUrl = new URLSearchParams(location.search).get("key");
+  try {
+    if (fromUrl) localStorage.setItem("web_key", fromUrl);
+    return fromUrl || localStorage.getItem("web_key") || "";
+  } catch (e) { return fromUrl || ""; }
+})();
+const IN_TG = !!(tg && tg.initData);
+function authHeader() { return IN_TG ? "tma " + tg.initData : WEB_KEY ? "key " + WEB_KEY : "tma "; }
+
 async function api(path, body) {
   const res = await fetch(path, {
     method: body ? "POST" : "GET",
-    headers: { "Authorization": "tma " + ((tg && tg.initData) || ""), "Content-Type": "application/json" },
+    headers: { "Authorization": authHeader(), "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
   });
   follow(res.headers.get("X-App-Url"));
@@ -989,6 +1006,8 @@ function moreTab(d) {
     <div class="field"><span>Итог с экзаменом</span>${seg([["avg", "(семестр + экзамен) / 2"], ["exam", "Только экзамен"]], st.final_mode, "act('settings',{final_mode:$})")}</div>
     <div class="field"><span>Шкала</span>${seg([[10, "10-балльная"], [5, "5-балльная"]], st.scale, "act('settings',{scale:$})")}</div>
     <div class="list"><div class="item"><span class="grow">Сдано от</span><span class="stepper"><button onclick="act('settings',{pass_mark:${Math.max(1, st.pass_mark - 1)}},{quiet:true})">−</button><b>${st.pass_mark}</b><button onclick="act('settings',{pass_mark:${Math.min(st.scale, st.pass_mark + 1)}},{quiet:true})">+</button></span></div></div>
+    ${IN_TG ? `<div class="section">Приложение на телефоне</div>
+    <div class="list">${row("📲 На экран «Домой» — открывать без Telegram", null, "act('phone_link')")}</div>` : ""}
     <div class="list">${row("🎓 Стипендия", d.stipend && d.stipend.base ? num(d.stipend.base) + " руб" : "настроить", "openStipend()")}</div>
     <div class="section">Утренняя сводка</div>
     <div class="list">
@@ -1202,9 +1221,17 @@ if (tg) {
   tg.ready();
   tg.expand();
   try { tg.setHeaderColor("secondary_bg_color"); tg.setBackgroundColor("secondary_bg_color"); } catch (e) {}
-  document.documentElement.dataset.theme = tg.colorScheme || "light";
-  tg.onEvent("themeChanged", () => { document.documentElement.dataset.theme = tg.colorScheme; });
+  if (IN_TG) {
+    document.documentElement.dataset.theme = tg.colorScheme || "light";
+    tg.onEvent("themeChanged", () => { document.documentElement.dataset.theme = tg.colorScheme; });
+  }
   tg.BackButton.onClick(closeSheet);
+}
+if (!IN_TG) {  // с экрана «Домой» или в браузере — тема как у телефона
+  const dark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)");
+  const apply = () => { document.documentElement.dataset.theme = dark && dark.matches ? "dark" : "light"; };
+  apply();
+  if (dark && dark.addEventListener) dark.addEventListener("change", apply);
 }
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden) return;

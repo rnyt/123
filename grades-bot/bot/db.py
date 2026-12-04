@@ -236,6 +236,11 @@ MIGRATIONS: list[str] = [
     ALTER TABLE users ADD COLUMN stip_rules TEXT;                           -- «5:1,6:1.2,8:1.4,9:1.6»; NULL — как есть
     ALTER TABLE lesson_changes ADD COLUMN room TEXT NOT NULL DEFAULT '';
     """,
+    # v11: приложение на экране «Домой» без Telegram — вход по личной ссылке (храним только хэш ключа).
+    """
+    ALTER TABLE users ADD COLUMN web_key TEXT;
+    CREATE UNIQUE INDEX ix_users_web_key ON users(web_key) WHERE web_key IS NOT NULL;
+    """,
 ]
 
 
