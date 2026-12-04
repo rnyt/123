@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qsl
 
-from .. import clock
+from .. import clock, screens
 from ..dates import fmt_range
 from ..logic import Overview, display_name
 from ..models import PRACTICE_LABEL, User
@@ -438,6 +438,9 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
             answer["data"] = body["_data"]
         return web.json_response(answer)
 
+    async def where(request: web.Request) -> web.Response:
+        return web.json_response({"url": screens.WEBAPP_URL}, headers={"Cache-Control": "no-store"})
+
     @web.middleware
     async def errors(request: web.Request, handler):
         try:
@@ -460,8 +463,15 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
             log.exception("Mini App: ошибка %s %s", request.method, request.path)
             return web.json_response({"error": "Что-то пошло не так"}, status=500)
 
+    async def app_url(request: web.Request, response: web.StreamResponse) -> None:
+        # Текущий адрес приложения (в любом ответе, и в ошибках): туннель меняется, страница переезжает сама.
+        if screens.WEBAPP_URL:
+            response.headers["X-App-Url"] = screens.WEBAPP_URL
+
     app = web.Application(middlewares=[errors], client_max_size=64 * 1024)
+    app.on_response_prepare.append(app_url)
     app.router.add_get("/", page)
+    app.router.add_get("/api/where", where)
     app.router.add_get("/api/state", state)
     app.router.add_post("/api/grades", add)
     app.router.add_post("/api/undo", undo)

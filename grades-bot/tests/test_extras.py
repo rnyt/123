@@ -155,3 +155,17 @@ async def test_page_is_compressed_and_cached(env) -> None:
         auth = {"Authorization": "tma " + init_data(), "Accept-Encoding": "gzip"}
         state = await http.get("/api/state", headers=auth)
         assert state.headers.get("Content-Encoding") == "gzip" and (await state.json())["subjects"]
+
+
+async def test_page_learns_new_tunnel_address(env, monkeypatch) -> None:
+    from bot import screens
+
+    await _ready(env)
+    monkeypatch.setattr(screens, "WEBAPP_URL", "https://new123.app.lhr.life")
+    app = make_app(env.repo, TOKEN)
+    async with TestClient(TestServer(app)) as http:
+        resp = await http.get("/api/where")
+        assert resp.headers["X-App-Url"] == "https://new123.app.lhr.life"
+        assert (await resp.json())["url"] == "https://new123.app.lhr.life"
+        state = await http.get("/api/state", headers={"Authorization": "tma " + init_data()})
+        assert state.headers["X-App-Url"] == "https://new123.app.lhr.life"

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Мой семестр</title>
+<script>window.START_HASH = location.hash; /* данные входа Telegram — нужны при переезде на новый адрес */</script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root {
@@ -288,12 +289,36 @@ function color(v) {
 }
 function chip(g, attrs) { return `<span class="chip ${g.okr ? "okr" : ""}" ${attrs || ""} style="${g.okr ? "color:" + color(g.v) : "background:" + color(g.v)}">${g.v}</span>`; }
 
+/* Адрес приложения меняется каждые 25 минут (бесплатный туннель). Открытое или свёрнутое приложение
+   само переходит на новый адрес, пока старый ещё работает. */
+function follow(url) {
+  if (!url) return;
+  let target;
+  try { target = new URL(url); } catch (e) { return; }
+  if (target.origin === location.origin) return;
+  try {
+    const last = +sessionStorage.getItem("moved") || 0;
+    if (Date.now() - last < 15000) return;
+    sessionStorage.setItem("moved", String(Date.now()));
+  } catch (e) {}
+  let hash = window.START_HASH || "";
+  if (!hash.includes("tgWebAppData") && tg && tg.initData) {
+    hash = "#tgWebAppData=" + encodeURIComponent(tg.initData) + "&tgWebAppVersion=" + encodeURIComponent(tg.version || "7.0") +
+      "&tgWebAppPlatform=" + encodeURIComponent(tg.platform || "unknown");
+  }
+  location.replace(target.origin + "/" + location.search + hash);
+}
+async function where() {
+  try { const r = await fetch("/api/where", { cache: "no-store" }); follow(r.headers.get("X-App-Url")); } catch (e) {}
+}
+
 async function api(path, body) {
   const res = await fetch(path, {
     method: body ? "POST" : "GET",
     headers: { "Authorization": "tma " + ((tg && tg.initData) || ""), "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
   });
+  follow(res.headers.get("X-App-Url"));
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error || "Ошибка " + res.status);
   return json;
@@ -1181,7 +1206,12 @@ if (tg) {
   tg.onEvent("themeChanged", () => { document.documentElement.dataset.theme = tg.colorScheme; });
   tg.BackButton.onClick(closeSheet);
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !S.sheet && !S.busy) load(); });
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden) return;
+  await where();
+  if (!S.sheet && !S.busy) load();
+});
+setInterval(() => { if (!document.hidden) where(); }, 60000);
 load();
 </script>
 </body>
