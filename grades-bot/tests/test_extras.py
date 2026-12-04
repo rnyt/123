@@ -198,7 +198,11 @@ async def test_phone_app_without_telegram(env, monkeypatch) -> None:
         manifest = await (await http.get("/manifest.webmanifest")).json()
         assert manifest["display"] == "standalone" and "start_url" not in manifest
         icon = await http.get("/apple-touch-icon.png")
-        assert icon.status == 200 and (await icon.read()).startswith(b"\x89PNG")
+        assert (
+            icon.status == 200
+            and (await http.get("/icons/orb-512.png")).status == 200
+            and (await icon.read()).startswith(b"\x89PNG")
+        )
 
 
 async def test_phone_link_needs_stable_address(env, monkeypatch) -> None:
@@ -258,3 +262,14 @@ def test_look_new_options_and_custom_colors() -> None:
             "anim": "flip", "nav": "icons", "haptic": "off", "celebrate": "on", "card2": "x"}  # fmt: skip
     assert clean(look) == {"accent": "custom", "c1": "#ff00aa", "bg": "stars", "card": "neon", "family": "rounded",
                            "anim": "flip", "nav": "icons", "haptic": "off", "celebrate": "on"}  # fmt: skip
+
+
+def test_look_saved_styles_and_icon() -> None:
+    from bot.look import clean
+
+    raw = {"icon": "orb", "saved": [{"n": "  Мой вайб ", "l": {"accent": "pink", "saved": [1], "widgets": ["next"], "evil": 1}},
+                                    {"n": ""}, "мусор"] + [{"n": f"s{i}", "l": {}} for i in range(10)]}  # fmt: skip
+    look = clean(raw)
+    assert look["icon"] == "orb" and len(look["saved"]) == 6
+    assert look["saved"][0] == {"n": "Мой вайб", "l": {"accent": "pink"}}
+    assert clean({"icon": "../../etc"}) == {}

@@ -9,6 +9,25 @@ from __future__ import annotations
 import json
 import re
 
+# Иконки приложения на экране «Домой» (bot/webapp/icons/<имя>-180.png и -512.png).
+ICONS = (
+    "bars",
+    "ring",
+    "star",
+    "book",
+    "cap",
+    "neon",
+    "check",
+    "sakura",
+    "bolt",
+    "planet",
+    "mono",
+    "orb",
+    "paper",
+    "sunset",
+)
+MAX_SAVED = 6  # своих стилей
+
 OPTIONS: dict[str, tuple[str, ...]] = {
     "mode": ("tg", "auto", "light", "dark", "black"),
     "accent": (
@@ -27,6 +46,7 @@ OPTIONS: dict[str, tuple[str, ...]] = {
     "nav": ("float", "bar", "icons"),
     "haptic": ("on", "off"),
     "celebrate": ("on", "off"),
+    "icon": ICONS,
 }  # fmt: skip
 COLORS = ("c1", "c2")  # свой цвет: два оттенка перелива
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -46,11 +66,22 @@ def clean(raw: object) -> dict:
         value = raw.get(key)
         if isinstance(value, str) and HEX.match(value):
             look[key] = value.lower()
+    saved = raw.get("saved")
+    if isinstance(saved, list):  # свои стили: [{"n": название, "l": {оформление}}]
+        good = [x for x in saved if isinstance(x, dict) and isinstance(x.get("n"), str) and x["n"].strip()]
+        look["saved"] = [{"n": x["n"].strip()[:24], "l": _style(x.get("l"))} for x in good[:MAX_SAVED]]
     widgets = raw.get("widgets")
     if isinstance(widgets, list):
         seen = list(dict.fromkeys(w for w in widgets if isinstance(w, str) and w in WIDGETS))
         look["widgets"] = seen[:MAX_WIDGETS]
     return look
+
+
+def _style(raw: object) -> dict:
+    """Сохранённый стиль — только оформление (без виджетов и других стилей)."""
+    if not isinstance(raw, dict):
+        return {}
+    return {k: v for k, v in clean({k: v for k, v in raw.items() if k not in ("saved", "widgets")}).items()}
 
 
 def load(text: str | None) -> dict:

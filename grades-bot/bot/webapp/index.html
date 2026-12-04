@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Оценки</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="/icons/bars-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Оценки">
@@ -28,7 +28,7 @@ const ACCENTS = {
 const WIDGETS_DEFAULT = ["next", "today", "stipend", "attention", "best"];
 function lookDefaults() {
   return { mode: IN_TG ? "tg" : "auto", accent: IN_TG ? "tg" : "blue", c1: "#ff3d77", c2: "#ffb03d", bg: "glow", hero: "gradient", card: "flat",
-    radius: "normal", font: "m", family: "system", motion: "full", anim: "slide", density: "normal", nav: "float", haptic: "on", celebrate: "on",
+    radius: "normal", font: "m", family: "system", motion: "full", anim: "slide", density: "normal", nav: "float", haptic: "on", celebrate: "on", icon: "bars", saved: [],
     widgets: WIDGETS_DEFAULT.slice() };
 }
 let LOOK = (() => { try { return Object.assign(lookDefaults(), JSON.parse(localStorage.getItem("look") || "{}")); } catch (e) { return lookDefaults(); } })();
@@ -55,6 +55,11 @@ function applyLook(animate) {
   for (const k of ["bg", "hero", "card", "radius", "font", "family", "motion", "anim", "density", "nav"]) root.dataset[k] = LOOK[k];
   const [a1, a2, at] = accentColors();
   root.style.setProperty("--accent", a1); root.style.setProperty("--accent2", a2); root.style.setProperty("--accent-text", at);
+  const icon = LOOK.icon || "bars";
+  for (const [sel, href] of [['link[rel="apple-touch-icon"]', "/icons/" + icon + "-180.png"], ['link[rel="manifest"]', "/manifest.webmanifest?icon=" + icon]]) {
+    const el = document.querySelector(sel);
+    if (el && el.getAttribute("href") !== href) el.setAttribute("href", href);
+  }
   requestAnimationFrame(() => {
     const bg = getComputedStyle(root).getPropertyValue("--bg").trim() || "#f2f3f7";
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -421,6 +426,33 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 :root[data-motion="less"] body::before { animation: none !important; }
 /* конфетти */
 .confetti { position: fixed; z-index: 50; top: 0; left: 0; width: 9px; height: 14px; border-radius: 2px; pointer-events: none; will-change: transform, opacity; }
+/* иконки */
+.icons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 8px; }
+.ic { display: grid; justify-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--hint); transition: transform .35s var(--spring); }
+.ic img { width: 62px; height: 62px; border-radius: 15px; box-shadow: 0 8px 18px -10px rgba(0,0,0,.55); transition: transform .35s var(--spring), box-shadow .3s; }
+.ic.on img { box-shadow: 0 0 0 3px var(--card), 0 0 0 5.5px var(--accent), 0 10px 22px -10px var(--accent); transform: scale(1.04); }
+.ic.on { color: var(--accent); }
+.ic:active { transform: scale(.9); }
+/* мои стили */
+.mine { position: relative; flex: none; }
+.mdel { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; background: var(--card); color: var(--danger); font-size: 12px; font-weight: 800; box-shadow: 0 2px 8px rgba(0,0,0,.25); z-index: 2; }
+/* макет приложения в карточке темы */
+.presets .preset .pp { padding: 7px; display: flex; flex-direction: column; gap: 5px; height: 92px; }
+.presets .preset .pp em { height: 26px; display: flex; align-items: center; padding: 0 6px; flex: none; }
+.presets .preset .pp em u { width: 13px; height: 13px; border-radius: 50%; border: 2.5px solid #fff; }
+.presets .preset .pp i { position: static; height: 15px; display: flex; align-items: center; padding: 0 5px; flex: none; left: auto; right: auto; bottom: auto; }
+.presets .preset .pp i s { height: 4px; width: 70%; border-radius: 3px; display: block; }
+.presets .preset .pp b { position: static; width: auto; height: 10px; border-radius: 6px; margin-top: auto; display: flex; justify-content: center; align-items: center; }
+.presets .preset .pp b q { width: 18px; height: 4px; border-radius: 2px; display: block; }
+.presets .preset .pp b q::before, .presets .preset .pp b q::after { content: none; }
+.pp.pb-stars { background-image: radial-gradient(1px 1px at 12px 14px, #fff, transparent), radial-gradient(1px 1px at 40px 50px, #fff, transparent), radial-gradient(1.5px 1.5px at 80px 30px, var(--pc1), transparent) !important; }
+.pp.pb-aurora, .pp.pb-glow { background-image: radial-gradient(70% 60% at 90% 0%, color-mix(in srgb, var(--pc2) 45%, transparent), transparent) !important; }
+.pp.pb-mesh { background-image: radial-gradient(70% 60% at 0% 100%, color-mix(in srgb, var(--pc1) 40%, transparent), transparent) !important; }
+.pp.pb-bubbles { background-image: radial-gradient(circle at 85% 70%, color-mix(in srgb, var(--pc1) 40%, transparent) 0 9px, transparent 10px), radial-gradient(circle at 20% 90%, color-mix(in srgb, var(--pc2) 40%, transparent) 0 6px, transparent 7px) !important; }
+.pp.pb-waves { background-image: radial-gradient(120% 40% at 50% 120%, color-mix(in srgb, var(--pc1) 55%, transparent) 60%, transparent 61%) !important; }
+.pp.pb-grid { background-image: linear-gradient(color-mix(in srgb, var(--pc1) 30%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--pc1) 30%, transparent) 1px, transparent 1px) !important; background-size: 9px 9px !important; }
+.pp.pb-dots { background-image: radial-gradient(color-mix(in srgb, var(--pc1) 45%, transparent) 1px, transparent 1.3px) !important; background-size: 7px 7px !important; }
+
 /* готовые темы */
 .presets { display: flex; gap: 10px; overflow-x: auto; margin: 0 -16px; padding: 4px 16px 10px; scrollbar-width: none; scroll-snap-type: x mandatory; }
 .presets::-webkit-scrollbar { display: none; }
@@ -1479,7 +1511,7 @@ function moreTab(d) {
     <div class="field"><span>Шкала</span>${seg([[10, "10-балльная"], [5, "5-балльная"]], st.scale, "act('settings',{scale:$})")}</div>
     <div class="list"><div class="item"><span class="grow">Сдано от</span><span class="stepper"><button onclick="act('settings',{pass_mark:${Math.max(1, st.pass_mark - 1)}},{quiet:true})">−</button><b>${st.pass_mark}</b><button onclick="act('settings',{pass_mark:${Math.min(st.scale, st.pass_mark + 1)}},{quiet:true})">+</button></span></div></div>
     <div class="section">Оформление</div>
-    <div class="list">${row("🎨 Тема, цвет, фон и анимации", lookSummary(), "openLook()")}${row("🧩 Виджеты на главной", String(LOOK.widgets.length), "openWidgets()")}</div>
+    <div class="list">${row("🎨 Тема, цвет, фон и анимации", lookSummary(), "openLook()")}${row("🧩 Виджеты на главной", String(LOOK.widgets.length), "openWidgets()")}${row("🖼 Иконка приложения", esc(ICONS[LOOK.icon] || ""), "openIcons()")}</div>
     ${IN_TG ? `<div class="section">Приложение на телефоне</div>
     <div class="list">${row("📲 На экран «Домой» — открывать без Telegram", null, "act('phone_link')")}</div>` : ""}
     <div class="list">${row("🎓 Стипендия", d.stipend && d.stipend.base ? num(d.stipend.base) + " руб" : "настроить", "openStipend()")}</div>
@@ -1647,19 +1679,23 @@ const LOOK_LABELS = {
 };
 /* Готовые темы: одно нажатие — сразу всё оформление. */
 const PRESETS = {
-  neon: ["🌃 Неон", { mode: "black", accent: "violet", bg: "stars", hero: "glass", card: "neon", radius: "round", anim: "zoom" }],
-  ocean: ["🌊 Океан", { mode: "dark", accent: "teal", bg: "waves", hero: "gradient", card: "glass", radius: "round", anim: "slide" }],
-  sunset: ["🌅 Закат", { mode: "dark", accent: "coral", bg: "aurora", hero: "gradient", card: "raised", radius: "round", anim: "bounce" }],
-  sakura: ["🌸 Сакура", { mode: "light", accent: "pink", bg: "bubbles", hero: "glass", card: "glass", radius: "round", anim: "fade", family: "rounded" }],
-  forest: ["🌿 Лес", { mode: "dark", accent: "green", bg: "mesh", hero: "gradient", card: "flat", radius: "normal", anim: "fade" }],
-  space: ["🚀 Космос", { mode: "black", accent: "indigo", bg: "stars", hero: "gradient", card: "glass", radius: "normal", anim: "flip" }],
-  gold: ["👑 Золото", { mode: "black", accent: "gold", bg: "grid", hero: "glass", card: "outline", radius: "sharp", anim: "fade", family: "serif" }],
-  paper: ["📄 Бумага", { mode: "light", accent: "graphite", bg: "plain", hero: "minimal", card: "outline", radius: "sharp", anim: "fade", family: "serif" }],
-  candy: ["🍭 Конфета", { mode: "light", accent: "custom", c1: "#ff3d77", c2: "#7c5cff", bg: "bubbles", hero: "gradient", card: "raised", radius: "round", anim: "bounce", family: "rounded" }],
-  hacker: ["💻 Хакер", { mode: "black", accent: "lime", bg: "grid", hero: "minimal", card: "neon", radius: "sharp", anim: "zoom", family: "mono" }],
+  neon: ["🌃 Неон", { mode: "black", accent: "violet", bg: "stars", hero: "glass", card: "neon", radius: "round", anim: "zoom", family: "system", icon: "neon" }],
+  ocean: ["🌊 Океан", { mode: "dark", accent: "teal", bg: "waves", hero: "gradient", card: "glass", radius: "round", anim: "slide", family: "system", icon: "ring" }],
+  sunset: ["🌅 Закат", { mode: "dark", accent: "coral", bg: "aurora", hero: "gradient", card: "raised", radius: "round", anim: "bounce", family: "system", icon: "star" }],
+  sakura: ["🌸 Сакура", { mode: "light", accent: "pink", bg: "bubbles", hero: "glass", card: "glass", radius: "round", anim: "fade", family: "rounded", icon: "sakura" }],
+  grape: ["🍇 Виноград", { mode: "dark", accent: "custom", c1: "#8b5cf6", c2: "#ec4899", bg: "aurora", hero: "gradient", card: "raised", radius: "round", anim: "zoom", family: "rounded", icon: "orb" }],
+  peach: ["🍑 Персик", { mode: "light", accent: "coral", bg: "glow", hero: "gradient", card: "raised", radius: "round", anim: "bounce", family: "rounded", icon: "sunset" }],
+  ice: ["🧊 Лёд", { mode: "light", accent: "cyan", bg: "grid", hero: "glass", card: "glass", radius: "round", anim: "fade", family: "system", icon: "ring" }],
+  cloud: ["☁️ Облако", { mode: "light", accent: "blue", bg: "bubbles", hero: "glass", card: "glass", radius: "round", anim: "fade", family: "rounded", icon: "check" }],
+  forest: ["🌿 Лес", { mode: "dark", accent: "green", bg: "mesh", hero: "gradient", card: "flat", radius: "normal", anim: "fade", family: "system", icon: "book" }],
+  space: ["🚀 Космос", { mode: "black", accent: "indigo", bg: "stars", hero: "gradient", card: "glass", radius: "normal", anim: "flip", family: "system", icon: "planet" }],
+  midnight: ["🌙 Полночь", { mode: "black", accent: "custom", c1: "#6366f1", c2: "#22d3ee", bg: "aurora", hero: "glass", card: "outline", radius: "normal", anim: "flip", family: "serif", icon: "planet" }],
+  lava: ["🌋 Лава", { mode: "black", accent: "red", bg: "waves", hero: "gradient", card: "neon", radius: "normal", anim: "bounce", family: "system", icon: "bolt" }],
+  gold: ["👑 Золото", { mode: "black", accent: "gold", bg: "grid", hero: "glass", card: "outline", radius: "sharp", anim: "fade", family: "serif", icon: "cap" }],
+  paper: ["📄 Бумага", { mode: "light", accent: "graphite", bg: "plain", hero: "minimal", card: "outline", radius: "sharp", anim: "fade", family: "serif", icon: "paper" }],
+  candy: ["🍭 Конфета", { mode: "light", accent: "custom", c1: "#ff3d77", c2: "#7c5cff", bg: "bubbles", hero: "gradient", card: "raised", radius: "round", anim: "bounce", family: "rounded", icon: "star" }],
+  hacker: ["💻 Хакер", { mode: "black", accent: "lime", bg: "grid", hero: "minimal", card: "neon", radius: "sharp", anim: "zoom", family: "mono", icon: "mono" }],
 };
-const PRESET_LOOK = (p) => { const [c1, c2] = (p.accent === "custom" ? [p.c1, p.c2] : (ACCENTS[p.accent] || ACCENTS.blue).slice(1)); const dark = p.mode !== "light";
-  return { c1, c2, bg: dark ? (p.mode === "black" ? "#000" : "#0f1115") : "#f2f3f7", card: dark ? (p.mode === "black" ? "#111214" : "#1a1d23") : "#fff" }; };
 function presetOn(key) { const p = PRESETS[key][1]; return Object.keys(p).every((k) => LOOK[k] === p[k]); }
 function applyPreset(key) {
   Object.assign(LOOK, PRESETS[key][1]);
@@ -1704,7 +1740,7 @@ function setLook(key, value) {
   if (LOOK[key] === value) return;
   LOOK[key] = value;
   applyLook(true); haptic("light"); saveLook();
-  if (S.sheet === lookSheet) drawSheet();
+  if (S.sheet) drawSheet();
   if (key === "celebrate" && value === "on") confetti(30);
 }
 function resetLook() {
@@ -1725,9 +1761,8 @@ function lookSheet() {
     return `<button class="sw ${LOOK.accent === k ? "on" : ""}" style="--c1:${c1};--c2:${c2}" onclick="setLook('accent','${k}')" aria-label="${a[0]}"></button>`;
   }).join("");
   const name = (ACCENTS[LOOK.accent] || ACCENTS.blue)[0];
-  const presets = Object.entries(PRESETS).map(([k, [t, p]]) => { const c = PRESET_LOOK(p);
-    return `<button class="preset ${presetOn(k) ? "on" : ""}" onclick="applyPreset('${k}')"><div class="pp" style="background:radial-gradient(80% 90% at 100% 0%, ${c.c2}66, transparent),${c.bg}">
-      <b style="background:linear-gradient(135deg,${c.c1},${c.c2})"></b><i style="background:${c.card};box-shadow:0 0 0 1px ${c.c1}55"></i></div><span>${t}</span></button>`; }).join("");
+  const presets = Object.entries(PRESETS).map(([k, [t, p]]) => `<button class="preset ${presetOn(k) ? "on" : ""}" onclick="applyPreset('${k}')">${miniApp(p)}<span>${t}</span></button>`).join("");
+  const mine = (LOOK.saved || []).map((x, i) => `<div class="mine"><button class="preset ${styleOn(x.l) ? "on" : ""}" onclick="applyMine(${i})">${miniApp(x.l)}<span>⭐ ${esc(x.n)}</span></button><button class="mdel" onclick="delMine(${i})" aria-label="Удалить">✕</button></div>`).join("");
   const picker = LOOK.accent === "custom" ? `<div class="picker">
       <label><input type="color" value="${LOOK.c1}" oninput="pickColor('c1',this.value)" onchange="pickColor('c1',this.value,true)">Основной</label>
       <label><input type="color" value="${LOOK.c2}" oninput="pickColor('c2',this.value)" onchange="pickColor('c2',this.value,true)">Перелив</label></div>` : "";
@@ -1735,7 +1770,11 @@ function lookSheet() {
   return `<h2 style="margin:4px 0 10px">🎨 Оформление</h2>
     <div class="look-prev"><i class="lp-blob"></i><div style="position:relative"><div class="lp-t">Так будет выглядеть</div><div class="lp-s">${esc(name)} · меняется сразу и сохраняется</div>
       <div class="lp-row"><i></i><i></i><i></i></div></div></div>
-    <h3>Готовые темы</h3><div class="presets">${presets}</div>
+    <h3>Готовые темы · ${Object.keys(PRESETS).length}</h3><div class="presets">${presets}</div>
+    <h3>⭐ Мои стили</h3>
+    ${mine ? `<div class="presets">${mine}</div>` : `<div class="help">Настрой всё под себя и сохрани — здесь появится твой стиль. Можно до 6.</div>`}
+    <div class="row" style="margin:6px 0 2px"><input type="text" id="mineName" placeholder="Название, например «Мой вайб»" maxlength="24" style="flex:1"><button class="btn" style="flex:none;width:auto;padding:0 18px" onclick="saveMine()">Сохранить</button></div>
+    <h3>Иконка приложения</h3>${iconGrid()}
     <h3>Тема</h3>${lookOpts("mode", (k) => `<div class="pv m-${k}"></div>`)}
     <h3>Цвет — ${esc(name)}</h3><div class="swatches">${sw}</div>${picker}
     <h3>Фон</h3>${lookOpts("bg", (k) => `<div class="pv b-${k}"></div>`)}
@@ -1752,6 +1791,40 @@ function lookSheet() {
     <div class="help">Всё сохраняется на сервере — одинаково в Telegram и в приложении с экрана «Домой», и не пропадёт при обновлении бота.</div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" style="flex:1" onclick="resetLook()">Как было</button><button class="btn" onclick="closeSheet()">Готово</button></div>`;
 }
+/* Маленький макет приложения в цветах стиля — для карточек тем. */
+function miniApp(p) {
+  const full = Object.assign(lookDefaults(), p);
+  const [c1, c2] = full.accent === "custom" ? [full.c1, full.c2] : full.accent === "tg" ? ["#3e88f7", "#9b5cff"] : (ACCENTS[full.accent] || ACCENTS.blue).slice(1);
+  const dark = full.mode === "dark" || full.mode === "black" || (full.mode !== "light" && document.documentElement.dataset.theme !== "light");
+  const bg = full.mode === "black" ? "#000" : dark ? "#0f1115" : "#f2f3f7", card = full.mode === "black" ? "#141518" : dark ? "#1c1f26" : "#fff";
+  const hero = full.hero === "gradient" ? `linear-gradient(135deg,${c1},${c2})` : full.hero === "glass" ? `color-mix(in srgb, ${c1} 18%, ${card})` : "transparent";
+  const cardStyle = full.card === "neon" ? `box-shadow:0 0 0 1px ${c1},0 0 8px ${c1}` : full.card === "outline" ? `background:transparent;box-shadow:inset 0 0 0 1px ${dark ? "#555" : "#ccc"}` : full.card === "glass" ? `background:${card}99` : full.card === "raised" ? `box-shadow:0 5px 9px -5px ${c1}` : "";
+  const r = { round: 9, normal: 6, sharp: 2 }[full.radius] || 6;
+  return `<div class="pp pb-${full.bg}" style="--pc1:${c1};--pc2:${c2};background:${bg};border-radius:${r + 8}px">
+    <em style="background:${hero};border-radius:${r}px;${full.hero === "minimal" ? `box-shadow:inset 0 0 0 1px ${c1}55` : ""}"><u style="border-color:${full.hero === "gradient" ? "#fff" : c1}"></u></em>
+    <i style="background:${card};border-radius:${r}px;${cardStyle}"><s style="background:linear-gradient(90deg,${c1},${c2})"></s></i>
+    <i style="background:${card};border-radius:${r}px;${cardStyle}"><s style="background:${c1};width:40%"></s></i>
+    <b style="background:${card}"><q style="background:${c1}"></q></b></div>`;
+}
+function styleOn(l) { return Object.keys(l).every((k) => LOOK[k] === l[k]); }
+function currentStyle() { const out = {}; for (const [k, v] of Object.entries(LOOK)) if (k !== "widgets" && k !== "saved") out[k] = v; return out; }
+function saveMine() {
+  const name = val("mineName") || "Мой стиль " + ((LOOK.saved || []).length + 1);
+  const saved = (LOOK.saved || []).filter((x) => x.n !== name);
+  if (saved.length >= 6) { toast("Можно сохранить до 6 стилей — удали какой-нибудь"); return; }
+  LOOK.saved = [...saved, { n: name.slice(0, 24), l: currentStyle() }];
+  saveLook(); haptic("ok"); drawSheet(); confetti(24); toast("⭐ Сохранил стиль «" + name + "»");
+}
+function applyMine(i) { const x = LOOK.saved[i]; if (!x) return; Object.assign(LOOK, x.l); applyLook(true); haptic("ok"); saveLook(); render(); drawSheet(); }
+function delMine(i) { const x = LOOK.saved[i]; confirmBox("Удалить стиль «" + x.n + "»?", () => { LOOK.saved.splice(i, 1); saveLook(); drawSheet(); }); }
+
+const ICONS = { bars: "Столбики", ring: "Кольцо", star: "Звезда", book: "Книга", cap: "Выпускник", neon: "Неон", check: "Галочка", sakura: "Сакура", bolt: "Молния", planet: "Планета", mono: "A+", orb: "Сфера", paper: "Бумага", sunset: "Закат" };
+function iconGrid() {
+  return `<div class="icons">${Object.entries(ICONS).map(([k, t]) => `<button class="ic ${LOOK.icon === k ? "on" : ""}" onclick="setLook('icon','${k}')"><img src="/icons/${k}-180.png" alt="" loading="lazy"><span>${t}</span></button>`).join("")}</div>
+    <div class="help">${IN_TG ? "Иконка — для приложения на экране «Домой». Выбери и нажми «📲 На экран «Домой»» во вкладке «Ещё»: ссылка откроется уже с ней." : "Чтобы иконка на экране поменялась: удали старую иконку (подержи → «Удалить закладку») и снова «Поделиться» → «На экран „Домой“» — iPhone возьмёт новую."}</div>`;
+}
+function openIcons() { openSheet(() => `<h2 style="margin:4px 0 10px">🖼 Иконка приложения</h2>${iconGrid()}<div class="row" style="margin-top:12px"><button class="btn" onclick="closeSheet()">Готово</button></div>`); }
+
 /* Свой цвет: пока тянешь — меняется сразу, отпустил — сохраняем (окно не перерисовываем, чтобы не закрыть палитру). */
 function pickColor(key, value, done) {
   if (!/^#[0-9a-f]{6}$/i.test(value)) return;

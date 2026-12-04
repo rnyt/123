@@ -410,24 +410,35 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
         "display": "standalone",
         "background_color": "#5856d6",
         "theme_color": "#5856d6",
-        "icons": [
-            {"src": "/icon-180.png", "sizes": "180x180", "type": "image/png"},
-            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
-        ],
     }
 
+    from ..look import ICONS
+
+    icons_dir = PAGE.with_name("icons")
+
+    def icon_name(request: web.Request) -> str:
+        name = request.query.get("icon", "")
+        return name if name in ICONS else ICONS[0]
+
     async def manifest_view(request: web.Request) -> web.Response:
-        return web.json_response(manifest, content_type="application/manifest+json")
+        name = icon_name(request)  # иконка, выбранная в «Оформлении»
+        data = dict(manifest)
+        data["icons"] = [
+            {"src": f"/icons/{name}-180.png", "sizes": "180x180", "type": "image/png"},
+            {"src": f"/icons/{name}-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+        ]
+        return web.json_response(data, content_type="application/manifest+json")
 
-    def icon_view(name: str):
-        path = PAGE.with_name(name)
+    async def icon_file(request: web.Request) -> web.Response:
+        name, size = request.match_info["name"], request.match_info["size"]
+        if name not in ICONS or size not in ("180", "512"):
+            raise web.HTTPNotFound()
+        body = (icons_dir / f"{name}-{size}.png").read_bytes()
+        return web.Response(body=body, content_type="image/png", headers={"Cache-Control": "max-age=604800"})
 
-        async def view(request: web.Request) -> web.Response:
-            return web.Response(
-                body=path.read_bytes(), content_type="image/png", headers={"Cache-Control": "max-age=86400"}
-            )
-
-        return view
+    async def touch_icon(request: web.Request) -> web.Response:
+        body = (icons_dir / f"{icon_name(request)}-180.png").read_bytes()
+        return web.Response(body=body, content_type="image/png", headers={"Cache-Control": "max-age=86400"})
 
     async def state(request: web.Request) -> web.Response:
         user = await auth(request)
@@ -524,9 +535,8 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
     app.router.add_get("/", page)
     app.router.add_get("/api/where", where)
     app.router.add_get("/manifest.webmanifest", manifest_view)
-    for name in ("icon-180.png", "icon-512.png"):
-        app.router.add_get("/" + name, icon_view(name))
-    app.router.add_get("/apple-touch-icon.png", icon_view("icon-180.png"))
+    app.router.add_get(r"/icons/{name:[a-z]+}-{size:\d+}.png", icon_file)
+    app.router.add_get("/apple-touch-icon.png", touch_icon)
     app.router.add_get("/api/state", state)
     app.router.add_post("/api/grades", add)
     app.router.add_post("/api/undo", undo)
