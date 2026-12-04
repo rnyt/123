@@ -293,3 +293,27 @@ def test_look_saved_styles_and_icon() -> None:
     assert look["icon"] == "orb" and len(look["saved"]) == 6
     assert look["saved"][0] == {"n": "Мой вайб", "l": {"accent": "pink"}}
     assert clean({"icon": "../../etc"}) == {}
+
+
+def test_look_live_backgrounds_and_photo() -> None:
+    from bot.look import MAX_PHOTO, clean
+
+    photo = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ=="
+    look = clean(
+        {"bg": "snow", "tilt": "off", "photo": photo, "saved": [{"n": "Фото", "l": {"bg": "photo", "photo": photo}}]}
+    )
+    assert look == {
+        "bg": "snow",
+        "tilt": "off",
+        "photo": photo,
+        "saved": [{"n": "Фото", "l": {"bg": "photo", "photo": photo}}],
+    }
+    for bad in (
+        "data:image/png;base64,AAAA",
+        "javascript:alert(1)",
+        'data:image/jpeg;base64,AA")',
+        photo + "A" * MAX_PHOTO,
+        5,
+    ):
+        assert "photo" not in clean({"photo": bad})
+    assert clean({"bg": "video"}) == {}

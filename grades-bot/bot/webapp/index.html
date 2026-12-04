@@ -28,7 +28,7 @@ const ACCENTS = {
 const WIDGETS_DEFAULT = ["next", "today", "stipend", "attention", "best"];
 function lookDefaults() {
   return { mode: IN_TG ? "tg" : "auto", accent: IN_TG ? "tg" : "blue", c1: "#ff3d77", c2: "#ffb03d", bg: "glow", hero: "gradient", card: "flat",
-    radius: "normal", font: "m", family: "system", motion: "full", anim: "slide", density: "normal", nav: "float", haptic: "on", celebrate: "on", icon: "bars", saved: [],
+    radius: "normal", font: "m", family: "system", motion: "full", anim: "slide", density: "normal", nav: "float", haptic: "on", celebrate: "on", tilt: "on", icon: "bars", photo: "", saved: [],
     widgets: WIDGETS_DEFAULT.slice() };
 }
 let LOOK = (() => { try { return Object.assign(lookDefaults(), JSON.parse(localStorage.getItem("look") || "{}")); } catch (e) { return lookDefaults(); } })();
@@ -53,6 +53,8 @@ function applyLook(animate) {
   root.dataset.theme = theme;
   if (mode === "tg") root.dataset.src = "tg"; else delete root.dataset.src;
   for (const k of ["bg", "hero", "card", "radius", "font", "family", "motion", "anim", "density", "nav"]) root.dataset[k] = LOOK[k];
+  if (LOOK.bg === "photo" && !LOOK.photo) root.dataset.bg = "glow";
+  root.style.setProperty("--photo", LOOK.photo ? 'url("' + LOOK.photo + '")' : "none");
   const [a1, a2, at] = accentColors();
   root.style.setProperty("--accent", a1); root.style.setProperty("--accent2", a2); root.style.setProperty("--accent-text", at);
   const icon = LOOK.icon || "bars";
@@ -66,6 +68,7 @@ function applyLook(animate) {
     if (meta) meta.content = bg;
     if (IN_TG && bg.startsWith("#")) { try { w.setHeaderColor(bg); w.setBackgroundColor(bg); w.setBottomBarColor && w.setBottomBarColor(bg); } catch (e) {} }
   });
+  if (typeof liveBg !== "undefined") liveBg.update();
 }
 applyLook(false);
 </script>
@@ -424,6 +427,16 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
   animation: gridMove 12s linear infinite; }
 @keyframes gridMove { to { background-position: 0 28px, 28px 0; } }
 :root[data-motion="less"] body::before { animation: none !important; }
+/* живые обои: рисуются на холсте, при наклоне телефона слои смещаются с разной глубиной */
+#live, #photo { position: fixed; z-index: -1; pointer-events: none; display: none; will-change: transform; }
+#live { inset: 0; width: 100%; height: 100%; }
+:root[data-bg="particles"] #live, :root[data-bg="fireflies"] #live, :root[data-bg="snow"] #live, :root[data-bg="liquid"] #live { display: block; }
+:root[data-bg="particles"] body::before, :root[data-bg="snow"] body::before { position: fixed; inset: 0; height: auto; top: 0; opacity: .7; }
+:root[data-bg="fireflies"] body::before { position: fixed; inset: 0; height: auto; top: 0; opacity: .45; }
+:root[data-bg="liquid"] body::before, :root[data-bg="photo"] body::before { opacity: 0; }
+#photo { inset: -60px; background: var(--photo) center / cover no-repeat; filter: blur(30px) saturate(1.5); opacity: .62; }
+:root[data-theme="light"] #photo { opacity: .42; }
+:root[data-bg="photo"] #photo { display: block; }
 /* конфетти */
 .confetti { position: fixed; z-index: 50; top: 0; left: 0; width: 9px; height: 14px; border-radius: 2px; pointer-events: none; will-change: transform, opacity; }
 /* иконки */
@@ -451,6 +464,11 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .pp.pb-bubbles { background-image: radial-gradient(circle at 85% 70%, color-mix(in srgb, var(--pc1) 40%, transparent) 0 9px, transparent 10px), radial-gradient(circle at 20% 90%, color-mix(in srgb, var(--pc2) 40%, transparent) 0 6px, transparent 7px) !important; }
 .pp.pb-waves { background-image: radial-gradient(120% 40% at 50% 120%, color-mix(in srgb, var(--pc1) 55%, transparent) 60%, transparent 61%) !important; }
 .pp.pb-grid { background-image: linear-gradient(color-mix(in srgb, var(--pc1) 30%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--pc1) 30%, transparent) 1px, transparent 1px) !important; background-size: 9px 9px !important; }
+.pp.pb-particles { background-image: linear-gradient(32deg, transparent 47%, color-mix(in srgb, var(--pc1) 45%, transparent) 48% 50%, transparent 51%), radial-gradient(circle at 30% 70%, var(--pc1) 0 1.6px, transparent 2px), radial-gradient(circle at 75% 30%, var(--pc2) 0 1.6px, transparent 2px) !important; }
+.pp.pb-fireflies { background-image: radial-gradient(circle at 25% 75%, color-mix(in srgb, var(--pc1) 80%, #fff) 0 1.5px, color-mix(in srgb, var(--pc1) 35%, transparent) 3px, transparent 9px), radial-gradient(circle at 80% 55%, color-mix(in srgb, var(--pc2) 80%, #fff) 0 1.5px, color-mix(in srgb, var(--pc2) 35%, transparent) 3px, transparent 9px) !important; }
+.pp.pb-snow { background-image: radial-gradient(circle at 20% 30%, #fff 0 1.4px, transparent 1.8px), radial-gradient(circle at 60% 80%, #fff 0 1px, transparent 1.4px), radial-gradient(circle at 85% 40%, #fff 0 1.8px, transparent 2.2px) !important; background-size: 34px 30px !important; }
+.pp.pb-liquid { background-image: radial-gradient(45% 40% at 20% 80%, color-mix(in srgb, var(--pc1) 60%, transparent), transparent), radial-gradient(45% 40% at 85% 25%, color-mix(in srgb, var(--pc2) 60%, transparent), transparent) !important; }
+.pp.pb-photo { background-size: cover !important; background-position: center !important; }
 .pp.pb-dots { background-image: radial-gradient(color-mix(in srgb, var(--pc1) 45%, transparent) 1px, transparent 1.3px) !important; background-size: 7px 7px !important; }
 
 /* готовые темы */
@@ -479,6 +497,27 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .pv.b-bubbles { background: radial-gradient(circle at 25% 60%, color-mix(in srgb, var(--accent) 45%, transparent) 0 9px, transparent 10px), radial-gradient(circle at 70% 35%, color-mix(in srgb, var(--accent2) 45%, transparent) 0 13px, transparent 14px), var(--card); }
 .pv.b-waves { background: radial-gradient(120% 60% at 50% 120%, color-mix(in srgb, var(--accent) 55%, transparent) 60%, transparent 61%), radial-gradient(120% 60% at 0% 140%, color-mix(in srgb, var(--accent2) 45%, transparent) 60%, transparent 61%), var(--card); }
 .pv.b-grid { background: linear-gradient(color-mix(in srgb, var(--accent) 35%, transparent) 1px, transparent 1px) 0 0 / 10px 10px, linear-gradient(90deg, color-mix(in srgb, var(--accent) 35%, transparent) 1px, transparent 1px) 0 0 / 10px 10px, var(--card); }
+.pv.b-particles { background: linear-gradient(28deg, transparent 46%, color-mix(in srgb, var(--accent) 55%, transparent) 47% 49%, transparent 50%), linear-gradient(-38deg, transparent 46%, color-mix(in srgb, var(--accent2) 45%, transparent) 47% 49%, transparent 50%), radial-gradient(circle at 22% 70%, var(--accent) 0 2.5px, transparent 3px), radial-gradient(circle at 50% 50%, var(--accent2) 0 2.5px, transparent 3px), radial-gradient(circle at 80% 22%, var(--accent) 0 2.5px, transparent 3px), #101326; }
+.pv.b-fireflies { background: radial-gradient(circle at 25% 65%, #fff8 0 2px, color-mix(in srgb, var(--accent) 60%, transparent) 4px, transparent 13px), radial-gradient(circle at 72% 38%, #fff8 0 2px, color-mix(in srgb, var(--accent2) 60%, transparent) 4px, transparent 13px), #0d0f17; }
+.opt.on .pv.b-fireflies { animation: twinkle 1.4s ease-in-out infinite alternate; }
+.pv.b-snow { background: radial-gradient(circle, #fff 0 1.5px, transparent 2px) 0 0 / 16px 14px, radial-gradient(circle, #fffa 0 1px, transparent 1.5px) 7px 5px / 12px 11px, linear-gradient(180deg, #1b2a4a, #30416b); }
+.opt.on .pv.b-snow { animation: pvSnow 2.4s linear infinite; }
+@keyframes pvSnow { to { background-position: 0 14px, 7px 16px, 0 0; } }
+.pv.b-liquid { background: radial-gradient(50% 55% at 25% 70%, var(--accent), transparent), radial-gradient(50% 55% at 80% 30%, var(--accent2), transparent), var(--card); background-size: 140% 140%; }
+.opt.on .pv.b-liquid { animation: pvLiquid 3s ease-in-out infinite alternate; }
+@keyframes pvLiquid { to { background-position: 100% 60%, 0 40%, 0 0; } }
+.pv.b-photo { background: var(--photo) center / cover; filter: saturate(1.3); }
+.photo-res { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
+.photo-res img { width: 74px; height: 96px; object-fit: cover; border-radius: 16px; box-shadow: 0 10px 22px -12px rgba(0,0,0,.6); flex: none; }
+.pal { display: flex; gap: 7px; flex-wrap: wrap; }
+.pal i { width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); }
+.pairs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+.pairs button { height: 54px; border-radius: var(--r); color: #fff; font-weight: 700; font-size: 13px; text-shadow: 0 1px 4px rgba(0,0,0,.35); box-shadow: 0 8px 18px -12px rgba(0,0,0,.6); transition: transform .25s var(--spring); }
+.pairs button.on { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5.5px var(--accent); }
+.pairs button:active { transform: scale(.95); }
+.photo-btn { width: 100%; margin-top: 10px; height: 50px; border-radius: var(--r); font-weight: 700; color: #fff;
+  background: linear-gradient(120deg, #ff5ca8, #ffb03d, #4ade80, #60a5fa, #a855f7); background-size: 300% 100%; animation: photoBtn 6s ease-in-out infinite alternate; box-shadow: 0 10px 22px -12px #a855f7; }
+@keyframes photoBtn { to { background-position: 100% 0; } }
 .pv.ff { background: var(--card); display: grid; place-items: center; color: var(--text); font-size: 18px; font-weight: 700; }
 .pv.n { background: var(--bg); }
 .pv.n::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 7px; height: 12px; border-radius: 6px; background: var(--card); box-shadow: inset 0 0 0 1px var(--sep); }
@@ -625,6 +664,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 </style>
 </head>
 <body>
+<canvas id="live" aria-hidden="true"></canvas><div id="photo" aria-hidden="true"></div>
 <div id="app">
   <div class="skel" style="height:190px;border-radius:26px"></div>
   <div class="skel"></div><div class="skel"></div><div class="skel"></div>
@@ -1666,7 +1706,8 @@ async function onbFinish() {
 
 const LOOK_LABELS = {
   mode: [["tg", "Как в Telegram"], ["auto", "Авто"], ["light", "Светлая"], ["dark", "Тёмная"], ["black", "Чёрная"]],
-  bg: [["glow", "Свечение"], ["aurora", "Сияние"], ["mesh", "Градиент"], ["stars", "Звёзды"], ["bubbles", "Пузыри"], ["waves", "Волны"], ["grid", "Сетка"], ["dots", "Точки"], ["plain", "Чистый"]],
+  bg: [["glow", "Свечение"], ["aurora", "Сияние"], ["mesh", "Градиент"], ["stars", "Звёзды"], ["bubbles", "Пузыри"], ["waves", "Волны"], ["grid", "Сетка"], ["dots", "Точки"], ["plain", "Чистый"],
+    ["particles", "Созвездие"], ["fireflies", "Светлячки"], ["snow", "Снег"], ["liquid", "Жидкость"], ["photo", "Твоё фото"]],
   hero: [["gradient", "Градиент"], ["glass", "Стекло"], ["minimal", "Минимал"]],
   card: [["flat", "Обычные"], ["glass", "Стекло"], ["outline", "Контур"], ["raised", "Объём"], ["neon", "Неон"]],
   radius: [["round", "Круглые"], ["normal", "Обычные"], ["sharp", "Строгие"]],
@@ -1694,6 +1735,10 @@ const PRESETS = {
   gold: ["👑 Золото", { mode: "black", accent: "gold", bg: "grid", hero: "glass", card: "outline", radius: "sharp", anim: "fade", family: "serif", icon: "cap" }],
   paper: ["📄 Бумага", { mode: "light", accent: "graphite", bg: "plain", hero: "minimal", card: "outline", radius: "sharp", anim: "fade", family: "serif", icon: "paper" }],
   candy: ["🍭 Конфета", { mode: "light", accent: "custom", c1: "#ff3d77", c2: "#7c5cff", bg: "bubbles", hero: "gradient", card: "raised", radius: "round", anim: "bounce", family: "rounded", icon: "star" }],
+  winter: ["❄️ Зима", { mode: "dark", accent: "custom", c1: "#38bdf8", c2: "#a78bfa", bg: "snow", hero: "glass", card: "glass", radius: "round", anim: "fade", family: "rounded", icon: "ring" }],
+  fireflies: ["✨ Светлячки", { mode: "black", accent: "amber", bg: "fireflies", hero: "glass", card: "raised", radius: "round", anim: "zoom", family: "serif", icon: "sunset" }],
+  constellation: ["🌌 Созвездие", { mode: "black", accent: "indigo", bg: "particles", hero: "glass", card: "glass", radius: "normal", anim: "flip", family: "system", icon: "planet" }],
+  liquid: ["🫧 Жидкость", { mode: "dark", accent: "custom", c1: "#06b6d4", c2: "#d946ef", bg: "liquid", hero: "glass", card: "glass", radius: "round", anim: "bounce", family: "rounded", icon: "orb" }],
   hacker: ["💻 Хакер", { mode: "black", accent: "lime", bg: "grid", hero: "minimal", card: "neon", radius: "sharp", anim: "zoom", family: "mono", icon: "mono" }],
 };
 function presetOn(key) { const p = PRESETS[key][1]; return Object.keys(p).every((k) => LOOK[k] === p[k]); }
@@ -1749,8 +1794,9 @@ function resetLook() {
   if (S.sheet === lookSheet) drawSheet();
 }
 function openLook() { openSheet(lookSheet); }
-function lookOpts(key, preview) {
-  const items = LOOK_LABELS[key].filter(([k]) => key !== "mode" || k !== "tg" || IN_TG);
+const LIVE_BG = ["particles", "fireflies", "snow", "liquid", "photo"];
+function lookOpts(key, preview, only) {
+  const items = LOOK_LABELS[key].filter(([k]) => (key !== "mode" || k !== "tg" || IN_TG) && (!only || only(k)));
   return `<div class="opts">${items.map(([k, t]) => `<button class="opt ${LOOK[key] === k ? "on" : ""}" onclick="setLook('${key}','${k}')">${preview ? preview(k) : ""}${t}</button>`).join("")}</div>`;
 }
 function lookSheet() {
@@ -1777,7 +1823,10 @@ function lookSheet() {
     <h3>Иконка приложения</h3>${iconGrid()}
     <h3>Тема</h3>${lookOpts("mode", (k) => `<div class="pv m-${k}"></div>`)}
     <h3>Цвет — ${esc(name)}</h3><div class="swatches">${sw}</div>${picker}
-    <h3>Фон</h3>${lookOpts("bg", (k) => `<div class="pv b-${k}"></div>`)}
+    <button class="photo-btn" onclick="photoTheme()">📷 Тема по фото</button>
+    <h3>✨ Живые обои</h3>${lookOpts("bg", (k) => `<div class="pv b-${k}"></div>`, (k) => LIVE_BG.includes(k) && (k !== "photo" || LOOK.photo))}
+    <div class="help">Двигаются сами и откликаются на наклон телефона${LOOK.tilt === "off" ? " (сейчас наклон выключен — «Мелочи» ниже)" : ""}.</div>
+    <h3>Фон</h3>${lookOpts("bg", (k) => `<div class="pv b-${k}"></div>`, (k) => !LIVE_BG.includes(k))}
     <h3>Шапка</h3>${lookOpts("hero", (k) => `<div class="pv h-${k}"></div>`)}
     <h3>Карточки</h3>${lookOpts("card", (k) => `<div class="pv c-${k}"></div>`)}
     <h3>Скругления</h3>${lookOpts("radius", (k) => `<div class="pv r r-${k}"></div>`)}
@@ -1787,7 +1836,7 @@ function lookSheet() {
     <h3>Анимации</h3>${seg(LOOK_LABELS.motion, LOOK.motion, "setLook('motion',$)")}
     <h3>Меню внизу</h3>${lookOpts("nav", (k) => `<div class="pv n n-${k}"></div>`)}
     <h3>Плотность</h3>${seg(LOOK_LABELS.density, LOOK.density, "setLook('density',$)")}
-    <h3>Мелочи</h3><div class="list">${toggleRow("haptic", "📳 Вибрация при нажатиях")}${toggleRow("celebrate", "🎉 Конфетти за хорошие оценки")}</div>
+    <h3>Мелочи</h3><div class="list">${toggleRow("haptic", "📳 Вибрация при нажатиях")}${toggleRow("celebrate", "🎉 Конфетти за хорошие оценки")}<div class="item"><span class="grow">📱 Фон двигается при наклоне</span>${toggle(LOOK.tilt !== "off", "toggleTilt()")}</div></div>
     <div class="help">Всё сохраняется на сервере — одинаково в Telegram и в приложении с экрана «Домой», и не пропадёт при обновлении бота.</div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" style="flex:1" onclick="resetLook()">Как было</button><button class="btn" onclick="closeSheet()">Готово</button></div>`;
 }
@@ -1800,7 +1849,8 @@ function miniApp(p) {
   const hero = full.hero === "gradient" ? `linear-gradient(135deg,${c1},${c2})` : full.hero === "glass" ? `color-mix(in srgb, ${c1} 18%, ${card})` : "transparent";
   const cardStyle = full.card === "neon" ? `box-shadow:0 0 0 1px ${c1},0 0 8px ${c1}` : full.card === "outline" ? `background:transparent;box-shadow:inset 0 0 0 1px ${dark ? "#555" : "#ccc"}` : full.card === "glass" ? `background:${card}99` : full.card === "raised" ? `box-shadow:0 5px 9px -5px ${c1}` : "";
   const r = { round: 9, normal: 6, sharp: 2 }[full.radius] || 6;
-  return `<div class="pp pb-${full.bg}" style="--pc1:${c1};--pc2:${c2};background:${bg};border-radius:${r + 8}px">
+  const ph = full.bg === "photo" && full.photo ? `;background-image:url('${full.photo}')` : "";
+  return `<div class="pp pb-${full.bg}" style="--pc1:${c1};--pc2:${c2};background:${bg};border-radius:${r + 8}px${ph}">
     <em style="background:${hero};border-radius:${r}px;${full.hero === "minimal" ? `box-shadow:inset 0 0 0 1px ${c1}55` : ""}"><u style="border-color:${full.hero === "gradient" ? "#fff" : c1}"></u></em>
     <i style="background:${card};border-radius:${r}px;${cardStyle}"><s style="background:linear-gradient(90deg,${c1},${c2})"></s></i>
     <i style="background:${card};border-radius:${r}px;${cardStyle}"><s style="background:${c1};width:40%"></s></i>
@@ -1837,6 +1887,243 @@ function pickColor(key, value, done) {
   applyLook(false);
   if (done) { saveLook(); haptic("light"); }
 }
+
+/* ---------- живые обои ---------- */
+/* Созвездие, светлячки, снег, жидкость — на холсте. При наклоне телефона (или движении мыши) слои
+   смещаются с разной глубиной: ближние сильнее — получается объём. Фото на фоне тоже чуть плывёт. */
+const liveBg = (() => {
+  const KINDS = ["particles", "fireflies", "snow", "liquid"];
+  const N = { particles: 58, fireflies: 34, snow: 130, liquid: 6 };
+  let cv = null, ctx = null, kind = "", parts = [], raf = 0, last = 0, W = 0, H = 0, dark = true;
+  let col = ["#3e88f7", "#9b5cff"], spr = [];
+  const tilt = { x: 0, y: 0, tx: 0, ty: 0, base: null, on: false, src: "" };
+  const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v) => Math.max(-1, Math.min(1, v));
+  const rgba = (h, a) => { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+  const hexOk = (h) => (/^#[0-9a-f]{6}$/i.test(h) ? h : "#3e88f7");
+  function sprite(c, core) {  // светящийся кружок — рисуем один раз и потом только копируем (быстро)
+    const e = document.createElement("canvas"); e.width = e.height = 128;
+    const g = e.getContext("2d"), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, core ? "rgba(255,255,255,1)" : rgba(c, 1)); gr.addColorStop(core ? .12 : .3, rgba(c, core ? .9 : .6)); gr.addColorStop(1, rgba(c, 0));
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return e;
+  }
+  function size() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function make(i) {
+    const z = rnd(.25, 1);  // глубина
+    if (kind === "particles") return { x: rnd(0, W), y: rnd(0, H), vx: rnd(-.22, .22), vy: rnd(-.22, .22), z, r: 1.2 + z * 2.4, c: i % 3 ? 0 : 1 };
+    if (kind === "fireflies") return { x: rnd(0, W), y: rnd(0, H), a: rnd(0, 6.3), s: rnd(.12, .45), z, r: 16 + z * 24, ph: rnd(0, 6.3), c: i % 2 };
+    if (kind === "snow") return { x: rnd(0, W), y: rnd(-H, H), vy: .25 + z * 1.05, sw: rnd(0, 6.3), z, r: 1 + z * 3.2 };
+    return { x: rnd(0, W), y: rnd(0, H), a: rnd(0, 6.3), s: rnd(.12, .3), z: rnd(.4, 1), r: rnd(.42, .7) * Math.max(W, H), c: i % 2 };
+  }
+  function seed() {
+    const k = Math.max(.6, Math.min(1.8, (W * H) / (390 * 844)));
+    parts = Array.from({ length: Math.round(N[kind] * (kind === "liquid" ? 1 : k)) }, (_, i) => make(i));
+  }
+  const moving = () => LOOK.motion !== "off";
+  const wanted = () => (kind || document.documentElement.dataset.bg === "photo") && !document.hidden;
+  function frame(t) {
+    raf = 0;
+    const dt = last ? Math.min((t - last) / 16.7, 3) : 1; last = t;
+    const sp = (LOOK.motion === "less" ? .35 : 1) * dt;
+    tilt.x += (tilt.tx - tilt.x) * .07; tilt.y += (tilt.ty - tilt.y) * .07;
+    const ph = $("photo");
+    if (ph) ph.style.transform = `translate3d(${(-tilt.x * 26).toFixed(1)}px,${(-tilt.y * 26).toFixed(1)}px,0) scale(1.04)`;
+    if (kind) draw(t, sp);
+    const still = (!kind || !moving()) && Math.abs(tilt.tx - tilt.x) + Math.abs(tilt.ty - tilt.y) < .002;
+    if (wanted() && !still) raf = requestAnimationFrame(frame);
+  }
+  function draw(t, sp) {
+    const ox = -tilt.x * 34, oy = -tilt.y * 34;
+    ctx.clearRect(0, 0, W, H);
+    if (kind === "particles") {
+      const pts = parts.map((p) => {
+        if (moving()) { p.x += p.vx * sp; p.y += p.vy * sp; }
+        if (p.x < -40) p.x = W + 40; if (p.x > W + 40) p.x = -40; if (p.y < -40) p.y = H + 40; if (p.y > H + 40) p.y = -40;
+        return [p.x + ox * p.z, p.y + oy * p.z, p];
+      });
+      ctx.lineWidth = 1.2; const p0 = (q) => q[2].c;
+      for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+        const dx = pts[i][0] - pts[j][0], dy = pts[i][1] - pts[j][1], d = dx * dx + dy * dy;
+        if (d < 16900) { ctx.strokeStyle = rgba(col[p0(pts[i])], (1 - Math.sqrt(d) / 130) * (dark ? .6 : .4)); ctx.beginPath(); ctx.moveTo(pts[i][0], pts[i][1]); ctx.lineTo(pts[j][0], pts[j][1]); ctx.stroke(); }
+      }
+      for (const [x, y, p] of pts) { ctx.globalAlpha = dark ? .35 : .25; ctx.drawImage(spr[p.c], x - p.r * 4, y - p.r * 4, p.r * 8, p.r * 8); ctx.globalAlpha = 1; ctx.fillStyle = rgba(col[p.c], 1); ctx.beginPath(); ctx.arc(x, y, p.r, 0, 6.283); ctx.fill(); }
+    } else if (kind === "fireflies") {
+      ctx.globalCompositeOperation = dark ? "lighter" : "source-over";
+      for (const p of parts) {
+        if (moving()) { p.a += rnd(-.06, .06) * sp; p.x += Math.cos(p.a) * p.s * sp; p.y += Math.sin(p.a) * p.s * sp - .05 * sp; }
+        if (p.x < -30) p.x = W + 30; if (p.x > W + 30) p.x = -30; if (p.y < -30) p.y = H + 30; if (p.y > H + 30) p.y = -30;
+        ctx.globalAlpha = .25 + .75 * (Math.sin(t / 650 + p.ph) * .5 + .5) * (dark ? 1 : .7);
+        ctx.drawImage(spr[p.c], p.x + ox * p.z - p.r, p.y + oy * p.z - p.r, p.r * 2, p.r * 2);
+      }
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+    } else if (kind === "snow") {
+      ctx.fillStyle = dark ? "rgba(255,255,255,.9)" : rgba(col[0], .45);
+      for (const p of parts) {
+        if (moving()) { p.y += p.vy * sp; p.x += Math.sin(t / 1300 + p.sw) * .35 * sp; }
+        if (p.y > H + 10) { p.y = -10; p.x = rnd(0, W); }
+        ctx.globalAlpha = .35 + p.z * .65;
+        ctx.beginPath(); ctx.arc(p.x + ox * p.z, p.y + oy * p.z, p.r, 0, 6.283); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else {  // жидкость: большие мягкие пятна цвета медленно перетекают
+      ctx.globalAlpha = dark ? .75 : .5;
+      for (const p of parts) {
+        if (moving()) {
+          p.a += rnd(-.01, .01) * sp; p.x += Math.cos(p.a) * p.s * sp; p.y += Math.sin(p.a) * p.s * sp;
+          if (p.x < -p.r * .2 || p.x > W + p.r * .2) p.a = Math.PI - p.a; if (p.y < -p.r * .2 || p.y > H + p.r * .2) p.a = -p.a;
+        }
+        ctx.drawImage(spr[p.c], p.x + ox * p.z * 1.5 - p.r, p.y + oy * p.z * 1.5 - p.r, p.r * 2, p.r * 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+  function kick() { if (!raf && wanted()) { last = 0; raf = requestAnimationFrame(frame); } }
+  /* наклон телефона */
+  function ori(beta, gamma) {
+    if (beta == null || gamma == null) return;
+    if (tilt.base == null) tilt.base = beta;  // как держишь телефон — это «ноль»
+    tilt.base += (beta - tilt.base) * .004;    // и он медленно подстраивается
+    tilt.tx = clamp(gamma / 28); tilt.ty = clamp((beta - tilt.base) / 28);
+    kick();
+  }
+  const onWin = (e) => ori(e.beta, e.gamma);
+  const onTg = () => { const d = tg.DeviceOrientation; ori(d.beta * 57.3, d.gamma * 57.3); };
+  const onMouse = (e) => { if (e.pointerType !== "mouse") return; tilt.tx = clamp((e.clientX / W - .5) * 1.4); tilt.ty = clamp((e.clientY / H - .5) * 1.4); kick(); };
+  function listen(on) {
+    if (on === tilt.on) return;
+    tilt.on = on;
+    if (on) {
+      addEventListener("pointermove", onMouse);
+      if (IN_TG && tg.DeviceOrientation && tg.isVersionAtLeast && tg.isVersionAtLeast("8.0")) {
+        tilt.src = "tg"; tg.onEvent("deviceOrientationChanged", onTg);
+        try { tg.DeviceOrientation.start({ refresh_rate: 40 }); } catch (e) {}
+      } else { tilt.src = "win"; addEventListener("deviceorientation", onWin); }
+    } else {
+      removeEventListener("pointermove", onMouse);
+      if (tilt.src === "tg") { tg.offEvent("deviceOrientationChanged", onTg); try { tg.DeviceOrientation.stop(); } catch (e) {} }
+      else removeEventListener("deviceorientation", onWin);
+      tilt.tx = tilt.ty = 0; tilt.base = null; kick();
+    }
+  }
+  /* iPhone в Safari спрашивает разрешение на датчик — только по нажатию */
+  function ask() {
+    const D = window.DeviceOrientationEvent;
+    if (IN_TG || !D || typeof D.requestPermission !== "function") return;
+    D.requestPermission().then((r) => { if (r === "granted") lsSet("tiltOk", "1"); else toast("Без доступа к датчику фон не будет двигаться при наклоне"); }).catch(() => {});
+  }
+  if (lsGet("tiltOk")) addEventListener("pointerdown", function once() { removeEventListener("pointerdown", once); if (LOOK.tilt !== "off") ask(); });
+  function update() {
+    if (!cv) { cv = $("live"); if (!cv) return; ctx = cv.getContext("2d"); size(); addEventListener("resize", () => { size(); if (kind) seed(); kick(); }); document.addEventListener("visibilitychange", kick); }
+    const root = document.documentElement, bg = root.dataset.bg;
+    const [a1, a2] = accentColors();
+    const nextCol = [hexOk(a1), hexOk(a2)], nextDark = root.dataset.theme !== "light";
+    const nk = KINDS.includes(bg) ? bg : "";
+    if (nextCol.join() !== col.join() || nextDark !== dark || !spr.length || nk !== kind) {
+      col = nextCol; dark = nextDark;
+      spr = nk === "fireflies" ? [sprite(col[0], true), sprite(col[1], true)] : [sprite(col[0]), sprite(col[1])];
+    }
+    if (nk !== kind) { kind = nk; if (kind) seed(); else ctx.clearRect(0, 0, W, H); }
+    listen(LOOK.tilt !== "off" && (!!kind || bg === "photo"));
+    if (kind && !moving()) draw(0, 0);
+    kick();
+  }
+  return { update, ask };
+})();
+liveBg.update();
+function toggleTilt() {
+  const on = LOOK.tilt === "off";
+  if (on) liveBg.ask();
+  setLook("tilt", on ? "on" : "off");
+}
+
+/* ---------- тема по фото ---------- */
+/* Фото не уходит на сервер целиком: берём из него цвета и крошечную копию для размытого фона (~3 КБ). */
+function photoTheme() {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = "image/*";
+  inp.onchange = () => { if (inp.files && inp.files[0]) readPhoto(inp.files[0]); };
+  inp.click();
+}
+function readPhoto(file) {
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    try {
+      const res = photoPalette(img);
+      S.photo = { url, ...res, prevBg: LOOK.bg === "photo" ? "glow" : LOOK.bg };
+      LOOK.photo = res.thumb; LOOK.accent = "custom"; [LOOK.c1, LOOK.c2] = res.pairs[0];
+      if (LOOK.mode !== "tg") LOOK.mode = res.dark ? (res.lum < .16 ? "black" : "dark") : "light";
+      LOOK.bg = "photo";
+      applyLook(true); saveLook(); haptic("ok"); render(); confetti(40);
+      openSheet(photoSheet);
+    } catch (e) { toast("Не получилось разобрать фото"); }
+  };
+  img.onerror = () => toast("Не получилось открыть фото");
+  img.src = url;
+}
+function rgb2hsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, s, l];
+}
+function hsl2hex(h, s, l) {
+  const f = (n) => { const k = (n + h * 12) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
+  return "#" + f(0) + f(8) + f(4);
+}
+function photoPalette(img) {
+  const c = document.createElement("canvas"), k = 80 / Math.max(img.naturalWidth, img.naturalHeight);
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const g = c.getContext("2d"); g.drawImage(img, 0, 0, c.width, c.height);
+  const px = g.getImageData(0, 0, c.width, c.height).data;
+  const bins = Array.from({ length: 30 }, () => ({ w: 0, s: 0, l: 0, n: 0 }));
+  let lum = 0, n = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const [h, s, l] = rgb2hsl(px[i], px[i + 1], px[i + 2]);
+    lum += 0.2126 * px[i] / 255 + 0.7152 * px[i + 1] / 255 + 0.0722 * px[i + 2] / 255; n++;
+    const w = s * s * (1 - Math.abs(l - .5) * 1.7);  // яркие сочные цвета весят больше, серое и тёмное — почти ноль
+    if (w <= .02) continue;
+    const b = bins[Math.floor(h * 30) % 30]; b.w += w; b.s += s * w; b.l += l * w; b.n++;
+  }
+  const vivid = (h, s, l) => hsl2hex(h, Math.max(.62, Math.min(.92, s)), Math.max(.5, Math.min(.64, l)));
+  const top = bins.map((b, i) => ({ i, w: b.w, h: (i + .5) / 30, s: b.w ? b.s / b.w : 0, l: b.w ? b.l / b.w : .5 })).filter((b) => b.w > 0).sort((a, b) => b.w - a.w);
+  const picked = [];
+  for (const b of top) {  // разные оттенки — не ближе 24° друг к другу
+    if (picked.every((p) => Math.min(Math.abs(p.h - b.h), 1 - Math.abs(p.h - b.h)) > .066) && b.w > (top[0].w * .04)) picked.push(b);
+    if (picked.length === 5) break;
+  }
+  if (!picked.length) picked.push({ h: .66, s: .6, l: .55 });  // чёрно-белое фото — спокойный индиго
+  while (picked.length < 3) { const p = picked[picked.length - 1]; picked.push({ h: (p.h + .09) % 1, s: p.s, l: p.l }); }
+  const colors = picked.map((b) => vivid(b.h, b.s, b.l));
+  const pairs = [[colors[0], colors[1]], [colors[0], colors[2]], [colors[1], colors[2]]];
+  if (colors[3]) pairs.push([colors[0], colors[3]]); else pairs.push([colors[1], colors[0]]);
+  // крошечная копия для фона: 54×80, по центру
+  const t = document.createElement("canvas"); t.width = 54; t.height = 80;
+  const tg2 = t.getContext("2d"), r = Math.max(54 / img.naturalWidth, 80 / img.naturalHeight);
+  tg2.drawImage(img, (54 - img.naturalWidth * r) / 2, (80 - img.naturalHeight * r) / 2, img.naturalWidth * r, img.naturalHeight * r);
+  let thumb = t.toDataURL("image/jpeg", .72);
+  if (thumb.length > 15000) thumb = t.toDataURL("image/jpeg", .4);
+  return { colors, pairs, dark: lum / n < .5, lum: lum / n, thumb };
+}
+function photoSheet() {
+  const p = S.photo;
+  if (!p) return "";
+  const pairs = p.pairs.map(([a, b], i) => `<button class="${LOOK.c1 === a && LOOK.c2 === b ? "on" : ""}" style="background:linear-gradient(135deg,${a},${b})" onclick="photoPair(${i})">${["Главный", "Яркий", "Мягкий", "Контраст"][i]}</button>`).join("");
+  return `<h2 style="margin:4px 0 12px">📷 Тема по фото</h2>
+    <div class="photo-res"><img src="${p.url}" alt=""><div><div class="small muted" style="margin-bottom:8px">Цвета из твоего фото</div><div class="pal">${p.colors.map((c) => `<i style="background:${c}"></i>`).join("")}</div></div></div>
+    <h3>Сочетание</h3><div class="pairs">${pairs}</div>
+    <h3>Ещё</h3><div class="list">
+      <div class="item"><span class="grow">🖼 Фото размыто на фоне</span>${toggle(LOOK.bg === "photo", "photoBg()")}</div>
+      <div class="item"><span class="grow">🌗 Тема</span>${seg(LOOK_LABELS.mode.filter(([k]) => k !== "tg"), LOOK.mode, "setLook('mode',$)")}</div></div>
+    <div class="help">Сохранилось — одинаково в Telegram и на экране «Домой». Понравилось — сохрани в «⭐ Мои стили».</div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" style="flex:1" onclick="photoTheme()">Другое фото</button><button class="btn" onclick="openLook()">Готово</button></div>`;
+}
+function photoPair(i) { const [a, b] = S.photo.pairs[i]; LOOK.accent = "custom"; LOOK.c1 = a; LOOK.c2 = b; applyLook(true); haptic("light"); saveLook(); drawSheet(); }
+function photoBg() { setLook("bg", LOOK.bg === "photo" ? (S.photo && S.photo.prevBg) || "glow" : "photo"); }
 
 /* Конфетти: разлетаются из центра и падают. */
 function confetti(n) {

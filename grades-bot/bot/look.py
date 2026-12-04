@@ -34,7 +34,10 @@ OPTIONS: dict[str, tuple[str, ...]] = {
         "tg", "blue", "violet", "pink", "red", "orange", "amber", "green", "teal", "mint", "graphite",
         "indigo", "cyan", "lime", "coral", "rose", "gold", "custom",
     ),
-    "bg": ("glow", "aurora", "mesh", "dots", "stars", "bubbles", "waves", "grid", "plain"),
+    "bg": (
+        "glow", "aurora", "mesh", "dots", "stars", "bubbles", "waves", "grid", "plain",
+        "particles", "fireflies", "snow", "liquid", "photo",
+    ),
     "hero": ("gradient", "glass", "minimal"),
     "card": ("flat", "glass", "outline", "raised", "neon"),
     "radius": ("round", "normal", "sharp"),
@@ -46,10 +49,14 @@ OPTIONS: dict[str, tuple[str, ...]] = {
     "nav": ("float", "bar", "icons"),
     "haptic": ("on", "off"),
     "celebrate": ("on", "off"),
+    "tilt": ("on", "off"),
     "icon": ICONS,
 }  # fmt: skip
 COLORS = ("c1", "c2")  # свой цвет: два оттенка перелива
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+# Фото на фон — крошечная JPEG-картинка (страница сама её размывает), поэтому хранится прямо в оформлении.
+PHOTO = re.compile(r"^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$")
+MAX_PHOTO = 16000
 
 
 # Виджеты главной: какие показывать и в каком порядке.
@@ -66,6 +73,9 @@ def clean(raw: object) -> dict:
         value = raw.get(key)
         if isinstance(value, str) and HEX.match(value):
             look[key] = value.lower()
+    photo = raw.get("photo")
+    if isinstance(photo, str) and len(photo) <= MAX_PHOTO and PHOTO.match(photo):
+        look["photo"] = photo
     saved = raw.get("saved")
     if isinstance(saved, list):  # свои стили: [{"n": название, "l": {оформление}}]
         good = [x for x in saved if isinstance(x, dict) and isinstance(x.get("n"), str) and x["n"].strip()]
