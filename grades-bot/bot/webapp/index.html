@@ -21,13 +21,21 @@ const ACCENTS = {
   pink: ["Розовый", "#ff4f9a", "#ff9f5a"], red: ["Красный", "#ef4444", "#f97316"], orange: ["Оранжевый", "#f97316", "#facc15"],
   amber: ["Янтарный", "#f59e0b", "#ef4444"], green: ["Зелёный", "#22c55e", "#06b6d4"], teal: ["Бирюзовый", "#14b8a6", "#3b82f6"],
   mint: ["Мятный", "#10b981", "#a3e635"], graphite: ["Графит", "#64748b", "#a5b4fc"],
+  indigo: ["Индиго", "#4f46e5", "#06b6d4"], cyan: ["Голубой", "#06b6d4", "#818cf8"], lime: ["Лайм", "#65a30d", "#facc15"],
+  coral: ["Коралл", "#ff6b6b", "#feca57"], rose: ["Роза", "#e11d48", "#a855f7"], gold: ["Золото", "#d4a017", "#f97316"],
+  custom: ["Свой"],
 };
 const WIDGETS_DEFAULT = ["next", "today", "stipend", "attention", "best"];
-function lookDefaults() { return { mode: IN_TG ? "tg" : "auto", accent: IN_TG ? "tg" : "blue", bg: "glow", hero: "gradient", radius: "normal", font: "m", motion: "full", density: "normal", widgets: WIDGETS_DEFAULT.slice() }; }
+function lookDefaults() {
+  return { mode: IN_TG ? "tg" : "auto", accent: IN_TG ? "tg" : "blue", c1: "#ff3d77", c2: "#ffb03d", bg: "glow", hero: "gradient", card: "flat",
+    radius: "normal", font: "m", family: "system", motion: "full", anim: "slide", density: "normal", nav: "float", haptic: "on", celebrate: "on",
+    widgets: WIDGETS_DEFAULT.slice() };
+}
 let LOOK = (() => { try { return Object.assign(lookDefaults(), JSON.parse(localStorage.getItem("look") || "{}")); } catch (e) { return lookDefaults(); } })();
 function accentColors() {
   const w = window.Telegram && Telegram.WebApp, p = (w && w.themeParams) || {};
   if (LOOK.accent === "tg" && IN_TG) return [p.button_color || "#3e88f7", "#9b5cff", p.button_text_color || "#ffffff"];
+  if (LOOK.accent === "custom") return [LOOK.c1 || "#ff3d77", LOOK.c2 || "#ffb03d", "#ffffff"];
   const a = ACCENTS[LOOK.accent] && ACCENTS[LOOK.accent][1] ? ACCENTS[LOOK.accent] : ACCENTS.blue;
   return [a[1], a[2], "#ffffff"];
 }
@@ -44,7 +52,7 @@ function applyLook(animate) {
   }
   root.dataset.theme = theme;
   if (mode === "tg") root.dataset.src = "tg"; else delete root.dataset.src;
-  for (const k of ["bg", "hero", "radius", "font", "motion", "density"]) root.dataset[k] = LOOK[k];
+  for (const k of ["bg", "hero", "card", "radius", "font", "family", "motion", "anim", "density", "nav"]) root.dataset[k] = LOOK[k];
   const [a1, a2, at] = accentColors();
   root.style.setProperty("--accent", a1); root.style.setProperty("--accent2", a2); root.style.setProperty("--accent-text", at);
   requestAnimationFrame(() => {
@@ -170,6 +178,19 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .tabs .ind { position: absolute; top: 8px; bottom: 8px; left: 16px; width: calc((100% - 44px) / 4); border-radius: 12px; background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 12px -4px rgba(0,0,0,.12); transform: translateX(calc(var(--i, 0) * (100% + 4px))); transition: transform .38s cubic-bezier(.3,1.25,.5,1); }
 .view.from-right { animation: inR .34s cubic-bezier(.2,.8,.2,1) both; }
 .view.from-left { animation: inL .34s cubic-bezier(.2,.8,.2,1) both; }
+:root[data-anim="fade"] .view.from-right, :root[data-anim="fade"] .view.from-left { animation: vFade .4s ease both; }
+:root[data-anim="zoom"] .view.from-right, :root[data-anim="zoom"] .view.from-left { animation: vZoom .45s var(--ease) both; }
+:root[data-anim="bounce"] .view.from-right { animation: vBounceR .6s var(--spring) both; }
+:root[data-anim="bounce"] .view.from-left { animation: vBounceL .6s var(--spring) both; }
+:root[data-anim="flip"] .view.from-right, :root[data-anim="flip"] .view.from-left { animation: vFlip .55s var(--ease) both; transform-origin: 50% 0; }
+@keyframes vFade { from { opacity: 0; } }
+@keyframes vZoom { from { opacity: 0; transform: scale(.94); filter: blur(4px); } }
+@keyframes vBounceR { from { opacity: 0; transform: translateX(60px) scale(.96); } }
+@keyframes vBounceL { from { opacity: 0; transform: translateX(-60px) scale(.96); } }
+@keyframes vFlip { from { opacity: 0; transform: perspective(900px) rotateX(-14deg) translateY(20px); } }
+:root[data-anim="zoom"] #app.anim .card, :root[data-anim="zoom"] #app.anim .widget { animation-name: vZoom; }
+:root[data-anim="fade"] #app.anim .card, :root[data-anim="fade"] #app.anim .widget { animation-name: vFade; }
+:root[data-anim="flip"] #app.anim .widget { animation-name: vFlip; }
 @keyframes inR { from { opacity: 0; transform: translateX(28px); } }
 @keyframes inL { from { opacity: 0; transform: translateX(-28px); } }
 
@@ -344,6 +365,105 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .tabs.four button { font-size: 13px; }
 .open .toast { bottom: calc(16px + var(--safe-b)); }
 
+/* стиль карточек */
+:root[data-card="glass"] .card, :root[data-card="glass"] .list { background: color-mix(in srgb, var(--card) 58%, transparent);
+  backdrop-filter: saturate(1.5) blur(18px); -webkit-backdrop-filter: saturate(1.5) blur(18px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent); }
+:root[data-card="outline"] .card, :root[data-card="outline"] .list { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hint) 30%, transparent); }
+:root[data-card="raised"] .card, :root[data-card="raised"] .list { box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 22px 40px -20px color-mix(in srgb, var(--accent) 55%, rgba(0,0,0,.4)); }
+:root[data-card="neon"] .card, :root[data-card="neon"] .list { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 22px -6px color-mix(in srgb, var(--accent) 65%, transparent); }
+:root[data-card="neon"] .section { text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent); }
+.sheet .card { background: var(--bg) !important; backdrop-filter: none !important; }
+/* шрифт */
+:root[data-family="rounded"] body, :root[data-family="rounded"] input, :root[data-family="rounded"] textarea { font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", system-ui, sans-serif; }
+:root[data-family="serif"] body, :root[data-family="serif"] input, :root[data-family="serif"] textarea { font-family: ui-serif, "New York", "Iowan Old Style", Georgia, "Times New Roman", serif; }
+:root[data-family="mono"] body, :root[data-family="mono"] input, :root[data-family="mono"] textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: -.2px; }
+/* меню */
+:root[data-nav="bar"] .nav { left: 0; right: 0; bottom: 0; border-radius: 0; padding: 6px 8px calc(6px + var(--safe-b)); box-shadow: 0 -1px 0 color-mix(in srgb, var(--hint) 18%, transparent); }
+:root[data-nav="icons"] .nav { left: 50%; right: auto; transform: translateX(-50%); width: min(300px, calc(100% - 24px)); border-radius: 30px; }
+:root[data-nav="icons"] .nav button span { display: none; }
+:root[data-nav="icons"] .nav button { padding: 10px 0; }
+:root[data-nav="icons"] .nav button svg { width: 25px; height: 25px; }
+:root[data-nav="icons"] .nav .ind { border-radius: 24px; }
+/* фоны: звёзды, пузыри, волны, сетка */
+:root[data-bg="stars"] body::before { position: fixed; inset: 0; height: auto; top: 0; filter: none; opacity: .9;
+  background: radial-gradient(1.5px 1.5px at 20px 30px, var(--star), transparent), radial-gradient(1px 1px at 70px 120px, var(--star), transparent),
+    radial-gradient(2px 2px at 130px 60px, color-mix(in srgb, var(--accent) 70%, var(--star)), transparent), radial-gradient(1px 1px at 180px 170px, var(--star), transparent),
+    radial-gradient(1.5px 1.5px at 230px 90px, var(--star), transparent), radial-gradient(1px 1px at 40px 200px, color-mix(in srgb, var(--accent2) 70%, var(--star)), transparent);
+  background-size: 260px 230px; }
+:root[data-bg="stars"] body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(2px 2px at 90px 40px, var(--star), transparent), radial-gradient(1.5px 1.5px at 200px 140px, var(--star), transparent),
+    radial-gradient(2.5px 2.5px at 30px 150px, color-mix(in srgb, var(--accent) 80%, var(--star)), transparent), radial-gradient(40% 30% at 50% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent);
+  background-size: 240px 210px, 240px 210px, 240px 210px, 100% 100%; animation: twinkle 3.2s ease-in-out infinite alternate; }
+@keyframes twinkle { from { opacity: .25; } to { opacity: 1; } }
+:root { --star: rgba(40,50,80,.45); }
+:root[data-theme="dark"], :root[data-theme="black"] { --star: rgba(255,255,255,.85); }
+:root[data-bg="bubbles"] body::before { opacity: .6; }
+:root[data-bg="bubbles"] body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(circle at 15% 30%, color-mix(in srgb, var(--accent) 22%, transparent) 0 28px, transparent 30px),
+    radial-gradient(circle at 75% 60%, color-mix(in srgb, var(--accent2) 20%, transparent) 0 44px, transparent 46px),
+    radial-gradient(circle at 45% 85%, color-mix(in srgb, var(--accent) 16%, transparent) 0 18px, transparent 20px),
+    radial-gradient(circle at 88% 15%, color-mix(in srgb, var(--accent2) 18%, transparent) 0 14px, transparent 16px);
+  background-size: 100% 110vh; animation: bubbles 22s linear infinite; }
+@keyframes bubbles { to { background-position: 0 -110vh; } }
+:root[data-bg="waves"] body::before { opacity: .7; }
+:root[data-bg="waves"] body::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 46vh; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 20%, transparent), color-mix(in srgb, var(--accent2) 30%, transparent));
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='120' viewBox='0 0 600 120'%3E%3Cpath d='M0 60 C150 0 150 120 300 60 S450 0 600 60 V120 H0Z'/%3E%3C/svg%3E") 0 0 / 600px 120px repeat-x, linear-gradient(#000, #000) 0 119px / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='120' viewBox='0 0 600 120'%3E%3Cpath d='M0 60 C150 0 150 120 300 60 S450 0 600 60 V120 H0Z'/%3E%3C/svg%3E") 0 0 / 600px 120px repeat-x, linear-gradient(#000, #000) 0 119px / 100% 100% no-repeat;
+  animation: waves 9s linear infinite; }
+@keyframes waves { to { -webkit-mask-position: 600px 0, 0 119px; mask-position: 600px 0, 0 119px; } }
+:root[data-bg="grid"] body::before { position: fixed; inset: 0; height: auto; top: 0; filter: none;
+  background: linear-gradient(color-mix(in srgb, var(--accent) 16%, transparent) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent) 1px, transparent 1px) 0 0 / 28px 28px;
+  -webkit-mask-image: radial-gradient(90% 60% at 50% 0%, #000, transparent); mask-image: radial-gradient(90% 60% at 50% 0%, #000, transparent);
+  animation: gridMove 12s linear infinite; }
+@keyframes gridMove { to { background-position: 0 28px, 28px 0; } }
+:root[data-motion="less"] body::before { animation: none !important; }
+/* конфетти */
+.confetti { position: fixed; z-index: 50; top: 0; left: 0; width: 9px; height: 14px; border-radius: 2px; pointer-events: none; will-change: transform, opacity; }
+/* готовые темы */
+.presets { display: flex; gap: 10px; overflow-x: auto; margin: 0 -16px; padding: 4px 16px 10px; scrollbar-width: none; scroll-snap-type: x mandatory; }
+.presets::-webkit-scrollbar { display: none; }
+.preset { flex: none; width: 108px; scroll-snap-align: start; text-align: left; transition: transform .35s var(--spring); }
+.preset:active { transform: scale(.93); }
+.preset .pp { height: 74px; border-radius: calc(var(--r) * .8); position: relative; overflow: hidden; box-shadow: 0 10px 20px -12px rgba(0,0,0,.5); }
+.preset .pp i { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 20px; border-radius: 7px; }
+.preset .pp b { position: absolute; left: 10px; top: 10px; width: 26px; height: 26px; border-radius: 50%; }
+.preset span { display: block; font-size: 12.5px; font-weight: 700; margin-top: 6px; }
+.preset.on .pp { box-shadow: 0 0 0 2.5px var(--accent), 0 10px 20px -12px rgba(0,0,0,.5); }
+.sw.custom { background: conic-gradient(from 0deg, #ff3d77, #ffb03d, #facc15, #22c55e, #06b6d4, #6366f1, #a855f7, #ff3d77); }
+.picker { display: flex; gap: 10px; margin: 10px 2px 0; align-items: center; }
+.picker label { flex: 1; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: var(--bg); font-size: 13px; font-weight: 600; }
+.picker input[type=color] { -webkit-appearance: none; appearance: none; width: 36px; height: 36px; border: 0; padding: 0; border-radius: 50%; background: none; cursor: pointer; }
+.picker input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.picker input[type=color]::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.picker input[type=color]::-moz-color-swatch { border: 0; border-radius: 50%; }
+.pv.c-flat { background: var(--bg); } .pv.c-flat::after, .pv.c-glass::after, .pv.c-outline::after, .pv.c-raised::after, .pv.c-neon::after { content: ""; position: absolute; inset: 9px 14px; border-radius: 8px; background: var(--card); }
+.pv.c-glass { background: linear-gradient(135deg, var(--accent), var(--accent2)); } .pv.c-glass::after { background: rgba(255,255,255,.35); backdrop-filter: blur(4px); }
+.pv.c-outline { background: var(--bg); } .pv.c-outline::after { background: transparent; box-shadow: inset 0 0 0 1.5px var(--hint); }
+.pv.c-raised { background: var(--bg); } .pv.c-raised::after { box-shadow: 0 8px 14px -6px color-mix(in srgb, var(--accent) 70%, transparent); }
+.pv.c-neon { background: #0c0d12; } .pv.c-neon::after { background: #15161c; box-shadow: 0 0 0 1px var(--accent), 0 0 12px var(--accent); }
+.pv.b-stars { background: radial-gradient(1.5px 1.5px at 10px 10px, #fff, transparent), radial-gradient(1px 1px at 30px 25px, #fff, transparent), radial-gradient(2px 2px at 55px 12px, var(--accent), transparent), radial-gradient(1px 1px at 70px 30px, #fff, transparent), #14162a; background-size: 80px 40px; }
+.pv.b-bubbles { background: radial-gradient(circle at 25% 60%, color-mix(in srgb, var(--accent) 45%, transparent) 0 9px, transparent 10px), radial-gradient(circle at 70% 35%, color-mix(in srgb, var(--accent2) 45%, transparent) 0 13px, transparent 14px), var(--card); }
+.pv.b-waves { background: radial-gradient(120% 60% at 50% 120%, color-mix(in srgb, var(--accent) 55%, transparent) 60%, transparent 61%), radial-gradient(120% 60% at 0% 140%, color-mix(in srgb, var(--accent2) 45%, transparent) 60%, transparent 61%), var(--card); }
+.pv.b-grid { background: linear-gradient(color-mix(in srgb, var(--accent) 35%, transparent) 1px, transparent 1px) 0 0 / 10px 10px, linear-gradient(90deg, color-mix(in srgb, var(--accent) 35%, transparent) 1px, transparent 1px) 0 0 / 10px 10px, var(--card); }
+.pv.ff { background: var(--card); display: grid; place-items: center; color: var(--text); font-size: 18px; font-weight: 700; }
+.pv.n { background: var(--bg); }
+.pv.n::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 7px; height: 12px; border-radius: 6px; background: var(--card); box-shadow: inset 0 0 0 1px var(--sep); }
+.pv.n-bar::after { left: 0; right: 0; bottom: 0; border-radius: 0; height: 13px; }
+.pv.n-icons::after { left: 28%; right: 28%; }
+.pv.a { background: var(--card); }
+.pv.a::after { content: ""; position: absolute; left: 30%; right: 30%; top: 10px; bottom: 10px; border-radius: 7px; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+.opt:hover .pv.a-slide::after, .opt.on .pv.a-slide::after { animation: pvSlide 1.4s var(--ease) infinite; }
+.opt.on .pv.a-fade::after { animation: pvFade 1.4s ease infinite; }
+.opt.on .pv.a-zoom::after { animation: pvZoom 1.4s var(--ease) infinite; }
+.opt.on .pv.a-bounce::after { animation: pvSlide 1.4s var(--spring) infinite; }
+.opt.on .pv.a-flip::after { animation: pvFlip 1.4s var(--ease) infinite; }
+@keyframes pvSlide { 0% { transform: translateX(40px); opacity: 0; } 60%, 100% { transform: none; opacity: 1; } }
+@keyframes pvFade { 0% { opacity: 0; } 60%, 100% { opacity: 1; } }
+@keyframes pvZoom { 0% { transform: scale(.6); opacity: 0; } 60%, 100% { transform: none; opacity: 1; } }
+@keyframes pvFlip { 0% { transform: perspective(200px) rotateX(-70deg); opacity: 0; } 60%, 100% { transform: none; opacity: 1; } }
+
 /* виджеты */
 #app.anim .widget { animation: rise .55s var(--ease) both; }
 #app.anim .widget .card, #app.anim .widget .section, #app.anim .widget .list { animation: none; }
@@ -494,7 +614,7 @@ const PRACTICE = [["study", "Учебная"], ["tech", "Технологиче�
 const REMIND = [[0, "Выкл"], [1, "Каждый день"], [2, "Раз в 2 дня"], [3, "Раз в неделю"]];
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-function haptic(kind) { try { kind === "ok" ? tg.HapticFeedback.notificationOccurred("success") : kind === "err" ? tg.HapticFeedback.notificationOccurred("error") : tg.HapticFeedback.impactOccurred(kind || "light"); } catch (e) {} }
+function haptic(kind) { if (LOOK.haptic === "off") return; try { kind === "ok" ? tg.HapticFeedback.notificationOccurred("success") : kind === "err" ? tg.HapticFeedback.notificationOccurred("error") : tg.HapticFeedback.impactOccurred(kind || "light"); } catch (e) {} }
 function subj(id) { return S.data.subjects.find((x) => x.id === id); }
 /* У каждого предмета свой цвет: золотой угол раскладывает оттенки по кругу без повторов рядом. */
 function hue(id) { return Math.round((id * 137.508 + 200) % 360); }
@@ -1057,7 +1177,8 @@ async function saveGrades() {
   const values = S.picked.slice();
   if (!values.length) return;
   S.picked = [];
-  await act("grades_add", { id: S.subj, values }, { undo: true });
+  const res = await act("grades_add", { id: S.subj, values }, { undo: true });
+  if (res && S.data && values.some((v) => v >= S.data.user.max - 1)) confetti();
 }
 
 function valuePicker(title, onpick, extra) {
@@ -1513,34 +1634,78 @@ async function onbFinish() {
 
 const LOOK_LABELS = {
   mode: [["tg", "Как в Telegram"], ["auto", "Авто"], ["light", "Светлая"], ["dark", "Тёмная"], ["black", "Чёрная"]],
-  bg: [["glow", "Свечение"], ["aurora", "Сияние"], ["mesh", "Градиент"], ["dots", "Точки"], ["plain", "Чистый"]],
+  bg: [["glow", "Свечение"], ["aurora", "Сияние"], ["mesh", "Градиент"], ["stars", "Звёзды"], ["bubbles", "Пузыри"], ["waves", "Волны"], ["grid", "Сетка"], ["dots", "Точки"], ["plain", "Чистый"]],
   hero: [["gradient", "Градиент"], ["glass", "Стекло"], ["minimal", "Минимал"]],
+  card: [["flat", "Обычные"], ["glass", "Стекло"], ["outline", "Контур"], ["raised", "Объём"], ["neon", "Неон"]],
   radius: [["round", "Круглые"], ["normal", "Обычные"], ["sharp", "Строгие"]],
   font: [["s", "Мелкий"], ["m", "Обычный"], ["l", "Крупный"]],
+  family: [["system", "Системный"], ["rounded", "Круглый"], ["serif", "С засечками"], ["mono", "Моно"]],
   motion: [["full", "Все"], ["less", "Меньше"], ["off", "Без анимаций"]],
+  anim: [["slide", "Сдвиг"], ["fade", "Растворение"], ["zoom", "Приближение"], ["bounce", "Пружина"], ["flip", "Переворот"]],
   density: [["normal", "Просторно"], ["compact", "Компактно"]],
+  nav: [["float", "Плавающее"], ["bar", "Панель"], ["icons", "Только значки"]],
 };
+/* Готовые темы: одно нажатие — сразу всё оформление. */
+const PRESETS = {
+  neon: ["🌃 Неон", { mode: "black", accent: "violet", bg: "stars", hero: "glass", card: "neon", radius: "round", anim: "zoom" }],
+  ocean: ["🌊 Океан", { mode: "dark", accent: "teal", bg: "waves", hero: "gradient", card: "glass", radius: "round", anim: "slide" }],
+  sunset: ["🌅 Закат", { mode: "dark", accent: "coral", bg: "aurora", hero: "gradient", card: "raised", radius: "round", anim: "bounce" }],
+  sakura: ["🌸 Сакура", { mode: "light", accent: "pink", bg: "bubbles", hero: "glass", card: "glass", radius: "round", anim: "fade", family: "rounded" }],
+  forest: ["🌿 Лес", { mode: "dark", accent: "green", bg: "mesh", hero: "gradient", card: "flat", radius: "normal", anim: "fade" }],
+  space: ["🚀 Космос", { mode: "black", accent: "indigo", bg: "stars", hero: "gradient", card: "glass", radius: "normal", anim: "flip" }],
+  gold: ["👑 Золото", { mode: "black", accent: "gold", bg: "grid", hero: "glass", card: "outline", radius: "sharp", anim: "fade", family: "serif" }],
+  paper: ["📄 Бумага", { mode: "light", accent: "graphite", bg: "plain", hero: "minimal", card: "outline", radius: "sharp", anim: "fade", family: "serif" }],
+  candy: ["🍭 Конфета", { mode: "light", accent: "custom", c1: "#ff3d77", c2: "#7c5cff", bg: "bubbles", hero: "gradient", card: "raised", radius: "round", anim: "bounce", family: "rounded" }],
+  hacker: ["💻 Хакер", { mode: "black", accent: "lime", bg: "grid", hero: "minimal", card: "neon", radius: "sharp", anim: "zoom", family: "mono" }],
+};
+const PRESET_LOOK = (p) => { const [c1, c2] = (p.accent === "custom" ? [p.c1, p.c2] : (ACCENTS[p.accent] || ACCENTS.blue).slice(1)); const dark = p.mode !== "light";
+  return { c1, c2, bg: dark ? (p.mode === "black" ? "#000" : "#0f1115") : "#f2f3f7", card: dark ? (p.mode === "black" ? "#111214" : "#1a1d23") : "#fff" }; };
+function presetOn(key) { const p = PRESETS[key][1]; return Object.keys(p).every((k) => LOOK[k] === p[k]); }
+function applyPreset(key) {
+  Object.assign(LOOK, PRESETS[key][1]);
+  applyLook(true); haptic("ok"); saveLook();
+  render();
+  if (S.sheet === lookSheet) drawSheet();
+  confetti(28);
+}
 function lookSummary() {
   const a = ACCENTS[LOOK.accent] || ACCENTS.blue;
   const m = (LOOK_LABELS.mode.find(([k]) => k === LOOK.mode) || [, ""])[1];
   return esc(a[0] + " · " + m.toLowerCase());
 }
 function syncLook(server) {
+  if (lookDirty) return;  // своё изменение ещё не дошло до сервера — не затираем его старым
   const next = Object.assign(lookDefaults(), server || {});
   if (JSON.stringify(next) === JSON.stringify(LOOK)) return;
   LOOK = next; lsSet("look", JSON.stringify(LOOK)); applyLook(S.loaded);
 }
-let lookTimer = null;
+let lookTimer = null, lookDirty = false;
+function lookBody() { return JSON.stringify({ op: "look", look: LOOK }); }
+async function pushLook(tries) {
+  lookDirty = false;
+  try { await api("/api/do", { op: "look", look: LOOK }); }
+  catch (e) { lookDirty = true; if ((tries || 0) < 3) setTimeout(() => pushLook((tries || 0) + 1), 2000 * ((tries || 0) + 1)); else toast("Не сохранил оформление — проверь интернет"); }
+}
 function saveLook() {
   lsSet("look", JSON.stringify(LOOK));
+  lookDirty = true;
   clearTimeout(lookTimer);
-  lookTimer = setTimeout(() => { api("/api/do", { op: "look", look: LOOK }).catch(() => toast("Не сохранил оформление — проверь интернет")); }, 500);
+  lookTimer = setTimeout(() => pushLook(0), 500);
 }
+/* Закрыли приложение сразу после изменения — всё равно дошлём. */
+function flushLook() {
+  if (!lookDirty) return;
+  lookDirty = false; clearTimeout(lookTimer);
+  try { fetch("/api/do", { method: "POST", keepalive: true, headers: { "Authorization": authHeader(), "Content-Type": "application/json" }, body: lookBody() }); } catch (e) {}
+}
+addEventListener("pagehide", flushLook);
+document.addEventListener("visibilitychange", () => { if (document.hidden) flushLook(); });
 function setLook(key, value) {
   if (LOOK[key] === value) return;
   LOOK[key] = value;
   applyLook(true); haptic("light"); saveLook();
   if (S.sheet === lookSheet) drawSheet();
+  if (key === "celebrate" && value === "on") confetti(30);
 }
 function resetLook() {
   LOOK = Object.assign(lookDefaults(), { widgets: LOOK.widgets });
@@ -1555,23 +1720,65 @@ function lookOpts(key, preview) {
 function lookSheet() {
   const tgBtn = (window.Telegram && Telegram.WebApp && Telegram.WebApp.themeParams || {}).button_color || "#2aabee";
   const sw = Object.entries(ACCENTS).filter(([k]) => k !== "tg" || IN_TG).map(([k, a]) => {
+    if (k === "custom") return `<button class="sw custom ${LOOK.accent === k ? "on" : ""}" style="--c1:${LOOK.c1}" onclick="setLook('accent','custom')" aria-label="Свой цвет"></button>`;
     const c1 = k === "tg" ? tgBtn : a[1], c2 = k === "tg" ? "#9b5cff" : a[2];
     return `<button class="sw ${LOOK.accent === k ? "on" : ""}" style="--c1:${c1};--c2:${c2}" onclick="setLook('accent','${k}')" aria-label="${a[0]}"></button>`;
   }).join("");
   const name = (ACCENTS[LOOK.accent] || ACCENTS.blue)[0];
+  const presets = Object.entries(PRESETS).map(([k, [t, p]]) => { const c = PRESET_LOOK(p);
+    return `<button class="preset ${presetOn(k) ? "on" : ""}" onclick="applyPreset('${k}')"><div class="pp" style="background:radial-gradient(80% 90% at 100% 0%, ${c.c2}66, transparent),${c.bg}">
+      <b style="background:linear-gradient(135deg,${c.c1},${c.c2})"></b><i style="background:${c.card};box-shadow:0 0 0 1px ${c.c1}55"></i></div><span>${t}</span></button>`; }).join("");
+  const picker = LOOK.accent === "custom" ? `<div class="picker">
+      <label><input type="color" value="${LOOK.c1}" oninput="pickColor('c1',this.value)" onchange="pickColor('c1',this.value,true)">Основной</label>
+      <label><input type="color" value="${LOOK.c2}" oninput="pickColor('c2',this.value)" onchange="pickColor('c2',this.value,true)">Перелив</label></div>` : "";
+  const toggleRow = (key, title) => `<div class="item"><span class="grow">${title}</span>${toggle(LOOK[key] !== "off", `setLook('${key}','${LOOK[key] === "off" ? "on" : "off"}')`)}</div>`;
   return `<h2 style="margin:4px 0 10px">🎨 Оформление</h2>
-    <div class="look-prev"><i class="lp-blob"></i><div style="position:relative"><div class="lp-t">Так будет выглядеть</div><div class="lp-s">${esc(name)} · меняется сразу</div>
+    <div class="look-prev"><i class="lp-blob"></i><div style="position:relative"><div class="lp-t">Так будет выглядеть</div><div class="lp-s">${esc(name)} · меняется сразу и сохраняется</div>
       <div class="lp-row"><i></i><i></i><i></i></div></div></div>
+    <h3>Готовые темы</h3><div class="presets">${presets}</div>
     <h3>Тема</h3>${lookOpts("mode", (k) => `<div class="pv m-${k}"></div>`)}
-    <h3>Цвет — ${esc(name)}</h3><div class="swatches">${sw}</div>
+    <h3>Цвет — ${esc(name)}</h3><div class="swatches">${sw}</div>${picker}
     <h3>Фон</h3>${lookOpts("bg", (k) => `<div class="pv b-${k}"></div>`)}
     <h3>Шапка</h3>${lookOpts("hero", (k) => `<div class="pv h-${k}"></div>`)}
+    <h3>Карточки</h3>${lookOpts("card", (k) => `<div class="pv c-${k}"></div>`)}
     <h3>Скругления</h3>${lookOpts("radius", (k) => `<div class="pv r r-${k}"></div>`)}
+    <h3>Шрифт</h3>${lookOpts("family", (k) => `<div class="pv ff" style="font-family:${{ system: "system-ui", rounded: "ui-rounded,'SF Pro Rounded',Nunito,system-ui", serif: "ui-serif,Georgia,serif", mono: "ui-monospace,Menlo,monospace" }[k]}">Аа 8</div>`)}
     <h3>Размер текста</h3>${lookOpts("font", (k) => `<div class="pv f" style="font-size:${{ s: 14, m: 17, l: 21 }[k]}px">Аа</div>`)}
+    <h3>Переход между вкладками</h3>${lookOpts("anim", (k) => `<div class="pv a a-${k}"></div>`)}
     <h3>Анимации</h3>${seg(LOOK_LABELS.motion, LOOK.motion, "setLook('motion',$)")}
+    <h3>Меню внизу</h3>${lookOpts("nav", (k) => `<div class="pv n n-${k}"></div>`)}
     <h3>Плотность</h3>${seg(LOOK_LABELS.density, LOOK.density, "setLook('density',$)")}
-    <div class="help">Оформление одно на Telegram и приложение с экрана «Домой».</div>
+    <h3>Мелочи</h3><div class="list">${toggleRow("haptic", "📳 Вибрация при нажатиях")}${toggleRow("celebrate", "🎉 Конфетти за хорошие оценки")}</div>
+    <div class="help">Всё сохраняется на сервере — одинаково в Telegram и в приложении с экрана «Домой», и не пропадёт при обновлении бота.</div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" style="flex:1" onclick="resetLook()">Как было</button><button class="btn" onclick="closeSheet()">Готово</button></div>`;
+}
+/* Свой цвет: пока тянешь — меняется сразу, отпустил — сохраняем (окно не перерисовываем, чтобы не закрыть палитру). */
+function pickColor(key, value, done) {
+  if (!/^#[0-9a-f]{6}$/i.test(value)) return;
+  LOOK[key] = value.toLowerCase();
+  applyLook(false);
+  if (done) { saveLook(); haptic("light"); }
+}
+
+/* Конфетти: разлетаются из центра и падают. */
+function confetti(n) {
+  if (LOOK.celebrate === "off" || LOOK.motion === "off" || !document.body.animate) return;
+  const [a1, a2] = accentColors(), colors = [a1, a2, "#ffd23f", "#ff5ca8", "#4ade80", "#60a5fa"];
+  const w = innerWidth, h = innerHeight;
+  for (let i = 0; i < (n || 60); i++) {
+    const el = document.createElement("i");
+    el.className = "confetti";
+    el.style.background = colors[i % colors.length];
+    if (i % 3 === 0) el.style.borderRadius = "50%";
+    document.body.appendChild(el);
+    const x0 = w / 2, y0 = h * 0.45, ang = Math.random() * Math.PI * 2, sp = 120 + Math.random() * 260;
+    const x1 = x0 + Math.cos(ang) * sp, y1 = y0 + Math.sin(ang) * sp - 160, rot = Math.random() * 720 - 360;
+    el.animate([
+      { transform: `translate(${x0}px, ${y0}px) rotate(0) scale(.4)`, opacity: 1 },
+      { transform: `translate(${x1}px, ${y1}px) rotate(${rot / 2}deg) scale(1)`, opacity: 1, offset: .35 },
+      { transform: `translate(${x1 + (Math.random() * 80 - 40)}px, ${h + 40}px) rotate(${rot}deg) scale(.9)`, opacity: .9 },
+    ], { duration: 1600 + Math.random() * 900, easing: "cubic-bezier(.2,.7,.4,1)" }).onfinish = () => el.remove();
+  }
 }
 
 function openSheet(fn) {

@@ -7,17 +7,29 @@
 from __future__ import annotations
 
 import json
+import re
 
 OPTIONS: dict[str, tuple[str, ...]] = {
     "mode": ("tg", "auto", "light", "dark", "black"),
-    "accent": ("tg", "blue", "violet", "pink", "red", "orange", "amber", "green", "teal", "mint", "graphite"),
-    "bg": ("glow", "aurora", "mesh", "dots", "plain"),
+    "accent": (
+        "tg", "blue", "violet", "pink", "red", "orange", "amber", "green", "teal", "mint", "graphite",
+        "indigo", "cyan", "lime", "coral", "rose", "gold", "custom",
+    ),
+    "bg": ("glow", "aurora", "mesh", "dots", "stars", "bubbles", "waves", "grid", "plain"),
     "hero": ("gradient", "glass", "minimal"),
+    "card": ("flat", "glass", "outline", "raised", "neon"),
     "radius": ("round", "normal", "sharp"),
     "font": ("s", "m", "l"),
+    "family": ("system", "rounded", "serif", "mono"),
     "motion": ("full", "less", "off"),
+    "anim": ("slide", "fade", "zoom", "bounce", "flip"),
     "density": ("normal", "compact"),
-}
+    "nav": ("float", "bar", "icons"),
+    "haptic": ("on", "off"),
+    "celebrate": ("on", "off"),
+}  # fmt: skip
+COLORS = ("c1", "c2")  # свой цвет: два оттенка перелива
+HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 # Виджеты главной: какие показывать и в каком порядке.
@@ -30,6 +42,10 @@ def clean(raw: object) -> dict:
     if not isinstance(raw, dict):
         return {}
     look: dict = {k: v for k, v in raw.items() if k in OPTIONS and isinstance(v, str) and v in OPTIONS[k]}
+    for key in COLORS:
+        value = raw.get(key)
+        if isinstance(value, str) and HEX.match(value):
+            look[key] = value.lower()
     widgets = raw.get("widgets")
     if isinstance(widgets, list):
         seen = list(dict.fromkeys(w for w in widgets if isinstance(w, str) and w in WIDGETS))

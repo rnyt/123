@@ -249,3 +249,12 @@ def test_look_widgets_cleaned() -> None:
 
     assert clean({"widgets": ["next", "evil", "rooms", "next", 5]}) == {"widgets": ["next", "rooms"]}
     assert clean({"widgets": "next"}) == {}
+
+
+def test_look_new_options_and_custom_colors() -> None:
+    from bot.look import clean
+
+    look = {"accent": "custom", "c1": "#FF00AA", "c2": "red", "bg": "stars", "card": "neon", "family": "rounded",
+            "anim": "flip", "nav": "icons", "haptic": "off", "celebrate": "on", "card2": "x"}  # fmt: skip
+    assert clean(look) == {"accent": "custom", "c1": "#ff00aa", "bg": "stars", "card": "neon", "family": "rounded",
+                           "anim": "flip", "nav": "icons", "haptic": "off", "celebrate": "on"}  # fmt: skip
