@@ -210,3 +210,19 @@ async def test_phone_link_needs_stable_address(env, monkeypatch) -> None:
     async with TestClient(TestServer(app)) as http:
         resp = await http.post("/api/do", headers={"Authorization": "tma " + init_data()}, json={"op": "phone_link"})
         assert resp.status == 400 and "постоянный адрес" in (await resp.json())["error"]
+
+
+async def test_look_is_saved_and_cleaned(env) -> None:
+    await _ready(env)
+    app = make_app(env.repo, TOKEN)
+    auth = {"Authorization": "tma " + init_data()}
+    async with TestClient(TestServer(app)) as http:
+        state = await (await http.get("/api/state", headers=auth)).json()
+        assert state["look"] == {}
+        look = {"mode": "black", "accent": "violet", "bg": "aurora", "hero": "glass", "font": "xxl", "evil": "<script>"}
+        resp = await http.post("/api/do", headers=auth, json={"op": "look", "look": look})
+        assert resp.status == 200
+        state = (await resp.json())["state"]
+        assert state["look"] == {"mode": "black", "accent": "violet", "bg": "aurora", "hero": "glass"}
+        resp = await http.post("/api/do", headers=auth, json={"op": "look", "look": None})
+        assert (await resp.json())["state"]["look"] == {}

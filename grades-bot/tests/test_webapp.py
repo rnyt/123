@@ -31,7 +31,7 @@ def test_init_data_signature(fake_clock) -> None:
 
 def test_page_uses_telegram_theme() -> None:
     html = PAGE.read_text(encoding="utf-8")
-    assert "telegram-web-app.js" in html and "--tg-theme-button-color" in html
+    assert "telegram-web-app.js" in html and "--tg-theme-secondary-bg-color" in html and "button_color" in html
     assert "/api/state" in html and "Authorization" in html
 
 

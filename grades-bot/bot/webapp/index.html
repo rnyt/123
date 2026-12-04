@@ -12,43 +12,112 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script>window.START_HASH = location.hash; /* данные входа Telegram — нужны при переезде на новый адрес */</script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta name="theme-color" content="#f2f3f7">
+<script>
+/* Оформление: применяется сразу, до отрисовки (из памяти телефона), потом сверяется с сервером. */
+const IN_TG = !!(window.Telegram && Telegram.WebApp && Telegram.WebApp.initData);
+const ACCENTS = {
+  tg: ["Telegram"], blue: ["Синий", "#3e88f7", "#9b5cff"], violet: ["Фиолетовый", "#7c5cff", "#ff5ca8"],
+  pink: ["Розовый", "#ff4f9a", "#ff9f5a"], red: ["Красный", "#ef4444", "#f97316"], orange: ["Оранжевый", "#f97316", "#facc15"],
+  amber: ["Янтарный", "#f59e0b", "#ef4444"], green: ["Зелёный", "#22c55e", "#06b6d4"], teal: ["Бирюзовый", "#14b8a6", "#3b82f6"],
+  mint: ["Мятный", "#10b981", "#a3e635"], graphite: ["Графит", "#64748b", "#a5b4fc"],
+};
+function lookDefaults() { return { mode: IN_TG ? "tg" : "auto", accent: IN_TG ? "tg" : "blue", bg: "glow", hero: "gradient", radius: "normal", font: "m", motion: "full", density: "normal" }; }
+let LOOK = (() => { try { return Object.assign(lookDefaults(), JSON.parse(localStorage.getItem("look") || "{}")); } catch (e) { return lookDefaults(); } })();
+function accentColors() {
+  const w = window.Telegram && Telegram.WebApp, p = (w && w.themeParams) || {};
+  if (LOOK.accent === "tg" && IN_TG) return [p.button_color || "#3e88f7", "#9b5cff", p.button_text_color || "#ffffff"];
+  const a = ACCENTS[LOOK.accent] && ACCENTS[LOOK.accent][1] ? ACCENTS[LOOK.accent] : ACCENTS.blue;
+  return [a[1], a[2], "#ffffff"];
+}
+function applyLook(animate) {
+  const root = document.documentElement, w = window.Telegram && Telegram.WebApp;
+  let mode = LOOK.mode;
+  if (mode === "tg" && !IN_TG) mode = "auto";
+  const sysDark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches;
+  const theme = mode === "tg" ? (w && w.colorScheme === "dark" ? "dark" : "light") : mode === "auto" ? (sysDark ? "dark" : "light") : mode;
+  if (animate && LOOK.motion !== "off") {
+    root.classList.add("theming");
+    clearTimeout(applyLook.t);
+    applyLook.t = setTimeout(() => root.classList.remove("theming"), 650);
+  }
+  root.dataset.theme = theme;
+  if (mode === "tg") root.dataset.src = "tg"; else delete root.dataset.src;
+  for (const k of ["bg", "hero", "radius", "font", "motion", "density"]) root.dataset[k] = LOOK[k];
+  const [a1, a2, at] = accentColors();
+  root.style.setProperty("--accent", a1); root.style.setProperty("--accent2", a2); root.style.setProperty("--accent-text", at);
+  requestAnimationFrame(() => {
+    const bg = getComputedStyle(root).getPropertyValue("--bg").trim() || "#f2f3f7";
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = bg;
+    if (IN_TG && bg.startsWith("#")) { try { w.setHeaderColor(bg); w.setBackgroundColor(bg); w.setBottomBarColor && w.setBottomBarColor(bg); } catch (e) {} }
+  });
+}
+applyLook(false);
+</script>
 <style>
 :root {
-  --bg: var(--tg-theme-secondary-bg-color, #f1f2f6);
-  --card: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #ffffff));
-  --text: var(--tg-theme-text-color, #14161a);
-  --hint: var(--tg-theme-hint-color, #8a8f98);
-  --accent: var(--tg-theme-button-color, #3e88f7);
-  --accent-text: var(--tg-theme-button-text-color, #ffffff);
-  --head: var(--tg-theme-section-header-text-color, var(--accent));
-  --danger: var(--tg-theme-destructive-text-color, #e5484d);
+  /* светлая тема; тёмная, чёрная и цвета Telegram — ниже. Цвет акцента ставит скрипт (оформление). */
+  --bg: #f2f3f7; --card: #ffffff; --text: #14161a; --hint: #8a8f98;
+  --accent: #3e88f7; --accent2: var(--accent2); --accent-text: #ffffff;
+  --head: var(--accent);
+  --danger: #e5484d;
   --sep: color-mix(in srgb, var(--hint) 22%, transparent);
   --soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --good: #2fb36b; --mid: #f2a33a; --bad: #e5484d;
-  --r: 18px;
+  --r: 18px; --rh: 26px; --fs: 15px; --gap: 10px; --pad: 14px;
+  --spring: cubic-bezier(.3,1.25,.5,1); --ease: cubic-bezier(.2,.8,.2,1);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --lift: 0 1px 2px rgba(16,24,40,.04), 0 6px 16px -8px rgba(16,24,40,.10);
+  --glass: color-mix(in srgb, var(--card) 72%, transparent);
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --bg: var(--tg-theme-secondary-bg-color, #0f1115); --card: var(--tg-theme-section-bg-color, #1a1d23); --text: var(--tg-theme-text-color, #eef0f3); --hint: var(--tg-theme-hint-color, #8d939c); }
-}
-:root[data-theme="dark"] { --good: #3ccf7e; --mid: #f5b14d; --bad: #ff6369; --lift: inset 0 0 0 1px rgba(255,255,255,.04); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --lift: inset 0 0 0 1px rgba(255,255,255,.04); } }
+:root[data-theme="dark"] { --bg: #0f1115; --card: #1a1d23; --text: #eef0f3; --hint: #8d939c; color-scheme: dark;
+  --good: #3ccf7e; --mid: #f5b14d; --bad: #ff6369; --lift: inset 0 0 0 1px rgba(255,255,255,.05); }
+:root[data-theme="black"] { --bg: #000000; --card: #111214; --text: #f2f3f5; --hint: #8a8f98; color-scheme: dark;
+  --good: #3ccf7e; --mid: #f5b14d; --bad: #ff6369; --lift: inset 0 0 0 1px rgba(255,255,255,.07); }
+/* «Как в Telegram»: фон и текст из темы Telegram */
+:root[data-src="tg"] { --bg: var(--tg-theme-secondary-bg-color, #f2f3f7); --card: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #fff));
+  --text: var(--tg-theme-text-color, #14161a); --hint: var(--tg-theme-hint-color, #8a8f98); --danger: var(--tg-theme-destructive-text-color, #e5484d); }
+:root[data-radius="round"] { --r: 24px; --rh: 32px; }
+:root[data-radius="sharp"] { --r: 10px; --rh: 14px; }
+:root[data-font="s"] { --fs: 14px; }
+:root[data-font="l"] { --fs: 16.5px; }
+:root[data-density="compact"] { --gap: 7px; --pad: 11px; }
+:root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { animation: none !important; transition: none !important; }
+:root[data-motion="less"] .blob, :root[data-motion="less"] body::after { animation: none !important; }
+/* смена оформления — мягким перетеканием цветов */
+:root.theming *, :root.theming *::before, :root.theming *::after { transition: background-color .5s ease, color .5s ease, border-color .5s ease, fill .5s ease, stroke .5s ease, box-shadow .5s ease !important; }
 html { scroll-behavior: smooth; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
-body { padding: 12px 16px calc(112px + var(--safe-b)); min-height: 100vh; overscroll-behavior-y: contain; position: relative; }
+html, body { margin: 0; background: var(--bg); transition: background-color .5s ease; color: var(--text); font: var(--fs)/1.42 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
+body { background: transparent !important; padding: 12px 16px calc(112px + var(--safe-b)); min-height: 100vh; overscroll-behavior-y: contain; position: relative; }
 /* мягкое свечение цвета приложения за шапкой */
 html, body { overflow-x: hidden; }
 body::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: -120px; height: 460px; pointer-events: none;
-  background: radial-gradient(50% 50% at 30% 40%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%), radial-gradient(40% 45% at 80% 30%, color-mix(in srgb, #9b5cff 20%, transparent), transparent 70%); filter: blur(10px); }
+  background: radial-gradient(50% 50% at 30% 40%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%), radial-gradient(40% 45% at 80% 30%, color-mix(in srgb, var(--accent2) 20%, transparent), transparent 70%); filter: blur(10px); transition: opacity .5s; }
+/* «Сияние»: медленно плывущие пятна цвета по всему экрану */
+:root[data-bg="aurora"] body::before { position: fixed; inset: -20%; height: auto; top: -20%;
+  background: radial-gradient(35% 30% at 20% 20%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%),
+    radial-gradient(30% 30% at 85% 35%, color-mix(in srgb, var(--accent2) 26%, transparent), transparent 70%),
+    radial-gradient(35% 30% at 50% 90%, color-mix(in srgb, var(--accent) 18%, var(--accent2) 10%), transparent 70%);
+  filter: blur(30px); animation: aurora 26s ease-in-out infinite alternate; }
+@keyframes aurora { 50% { transform: translate(4%, -3%) rotate(8deg) scale(1.08); } to { transform: translate(-4%, 4%) rotate(-6deg) scale(1.02); } }
+:root[data-bg="mesh"] body::before { position: fixed; inset: 0; height: auto; top: 0; filter: none;
+  background: radial-gradient(60% 40% at 0% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent),
+    radial-gradient(50% 40% at 100% 20%, color-mix(in srgb, var(--accent2) 18%, transparent), transparent),
+    radial-gradient(60% 50% at 50% 110%, color-mix(in srgb, var(--accent2) 14%, transparent), transparent); }
+:root[data-bg="dots"] body::before { position: fixed; inset: 0; height: auto; top: 0; filter: none;
+  background: radial-gradient(color-mix(in srgb, var(--accent) 30%, transparent) 1.2px, transparent 1.4px) 0 0 / 18px 18px;
+  -webkit-mask-image: linear-gradient(180deg, #000, transparent 60%); mask-image: linear-gradient(180deg, #000, transparent 60%); }
+:root[data-bg="plain"] body::before { opacity: 0; }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 .muted { color: var(--hint); }
 .small { font-size: 13px; }
 
 /* шапка */
-.hero { position: relative; overflow: hidden; border-radius: 26px; padding: 20px; color: #fff;
-  background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 55%, #9b5cff) 0%, var(--accent) 45%, color-mix(in srgb, var(--accent) 70%, #0a1a3a) 100%);
+.hero { position: relative; overflow: hidden; border-radius: var(--rh); padding: 20px; color: #fff; transition: border-radius .4s var(--ease);
+  background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 55%, var(--accent2)) 0%, var(--accent) 45%, color-mix(in srgb, var(--accent) 70%, #0a1a3a) 100%);
   box-shadow: 0 12px 30px -12px color-mix(in srgb, var(--accent) 70%, transparent); }
 .hero::after { content: ""; position: absolute; inset: auto -40px -60px auto; width: 180px; height: 180px; border-radius: 50%; background: rgba(255,255,255,.08); }
 .hero .blob { position: absolute; width: 220px; height: 220px; border-radius: 50%; filter: blur(36px); opacity: .55; pointer-events: none; }
@@ -56,18 +125,30 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .hero .b2 { background: #5ee7ff; bottom: -120px; left: -70px; animation: drift 18s ease-in-out infinite alternate-reverse; }
 @keyframes drift { to { transform: translate(-40px, 30px) scale(1.15); } }
 .hero > *:not(.blob) { position: relative; z-index: 1; }
+:root[data-hero="glass"] .hero { color: var(--text); background: var(--glass); backdrop-filter: saturate(1.6) blur(24px); -webkit-backdrop-filter: saturate(1.6) blur(24px);
+  box-shadow: var(--lift), inset 0 0 0 1px color-mix(in srgb, var(--hint) 18%, transparent);
+  --ring-track: color-mix(in srgb, var(--accent) 16%, transparent); --ring-glow: color-mix(in srgb, var(--accent) 40%, transparent);
+  --ring1: var(--accent); --ring2: var(--accent2); --stat-bg: color-mix(in srgb, var(--accent) 8%, transparent); --stat-line: color-mix(in srgb, var(--accent) 14%, transparent); --stat-ico: var(--soft); }
+:root[data-hero="glass"] .hero .blob { opacity: .22; }
+:root[data-hero="glass"] .hero::after { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+:root[data-hero="minimal"] .hero { color: var(--text); background: transparent; box-shadow: none; padding: 8px 4px 4px;
+  --ring-track: var(--sep); --ring-glow: transparent; --ring1: var(--accent); --ring2: var(--accent2);
+  --stat-bg: var(--card); --stat-line: transparent; --stat-ico: var(--soft); }
+:root[data-hero="minimal"] .hero .blob, :root[data-hero="minimal"] .hero::after { display: none; }
 .hero .hello { font-size: 13px; opacity: .85; font-weight: 600; letter-spacing: .2px; }
 .hero h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.2px; }
 .hero .phase { opacity: .85; font-size: 13px; margin-top: 2px; }
 .hero-row { display: flex; align-items: center; gap: 18px; margin-top: 16px; position: relative; z-index: 1; }
 .ring { width: 104px; height: 104px; flex: none; position: relative; }
-.ring svg { transform: rotate(-90deg); }
+.ring svg { transform: rotate(-90deg); overflow: visible; }
+.ring .track { stroke: var(--ring-track, rgba(255,255,255,.18)); }
+.ring .prog { filter: drop-shadow(0 0 6px var(--ring-glow, rgba(255,255,255,.35))); }
 .ring .val { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
 .ring b { font-size: 30px; font-weight: 800; letter-spacing: -1px; line-height: 1; }
 .ring span { display: block; font-size: 10px; opacity: .8; margin-top: 3px; text-transform: uppercase; letter-spacing: .5px; }
 .stats { display: grid; gap: 8px; flex: 1; }
-.stat { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.18); border-radius: 16px; padding: 8px 12px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); display: flex; align-items: center; gap: 10px; }
-.stat .si { width: 30px; height: 30px; border-radius: 10px; background: rgba(255,255,255,.2); display: grid; place-items: center; font-size: 15px; flex: none; }
+.stat { background: var(--stat-bg, rgba(255,255,255,.14)); border: 1px solid var(--stat-line, rgba(255,255,255,.18)); border-radius: 16px; padding: 8px 12px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); display: flex; align-items: center; gap: 10px; }
+.stat .si { width: 30px; height: 30px; border-radius: 10px; background: var(--stat-ico, rgba(255,255,255,.2)); display: grid; place-items: center; font-size: 15px; flex: none; }
 .stat b { font-size: 17px; }
 .stat div { font-size: 12px; opacity: .85; }
 
@@ -94,11 +175,14 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 /* карточки */
 .section { margin: 20px 4px 9px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--head); display: flex; align-items: center; gap: 7px; }
 .section.split::before { display: none; }
-.section::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #9b5cff); flex: none; }
-.card { background: var(--card); border-radius: var(--r); padding: 14px; margin-bottom: 10px; box-shadow: var(--lift); }
+.section::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); flex: none; }
+.card { background: var(--card); border-radius: var(--r); padding: var(--pad); margin-bottom: var(--gap); box-shadow: var(--lift); }
 /* карточки «выезжают» только при открытии приложения — не после каждого нажатия */
-#app.anim .card, #app.anim .list { animation: rise .45s cubic-bezier(.2,.8,.2,1) both; }
-@keyframes rise { from { opacity: 0; transform: translateY(12px) scale(.985); } }
+#app.anim .card, #app.anim .list, #app.anim .section { animation: rise .55s var(--ease) both; }
+#app.anim .view > :nth-child(1) { animation-delay: .04s; } #app.anim .view > :nth-child(2) { animation-delay: .08s; } #app.anim .view > :nth-child(3) { animation-delay: .12s; } #app.anim .view > :nth-child(4) { animation-delay: .16s; } #app.anim .view > :nth-child(5) { animation-delay: .2s; } #app.anim .view > :nth-child(n+6) { animation-delay: .24s; }
+#app.anim .hero { animation: heroIn .7s var(--ease) both; }
+@keyframes heroIn { from { opacity: 0; transform: translateY(-8px) scale(.97); filter: blur(6px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.98); filter: blur(3px); } }
 /* отклик на нажатие */
 .card, .btn, .pill, .day, .slot, .pad button, .big button, .work .st, .mini, .stepper button, .seg button { transition: transform .16s ease, background-color .2s, color .2s, box-shadow .2s, opacity .2s; }
 button.card:active, .btn:active:not(:disabled), .pill:active, .day:active, .slot:active, .big button:active, .work .st:active, .mini:active, .stepper button:active { transform: scale(.96); }
@@ -119,7 +203,7 @@ button.card.subj::before { content: ""; position: absolute; left: 0; top: 12px; 
 .bar { height: 6px; border-radius: 6px; background: var(--sep); overflow: hidden; margin-top: 8px; }
 #app.anim .bar i { animation: grow .9s cubic-bezier(.2,.8,.2,1) both; animation-delay: .15s; }
 @keyframes grow { from { width: 0; } }
-.bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 50%, #9b5cff)); transition: width .6s ease; }
+.bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 50%, var(--accent2))); transition: width .6s ease; }
 .warn { margin-top: 8px; font-size: 13px; color: var(--danger); }
 
 /* расписание */
@@ -148,14 +232,14 @@ button.card.subj::before { content: ""; position: absolute; left: 0; top: 12px; 
 .pair.now .num { background: var(--accent); color: var(--accent-text); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); animation: pulse 2.4s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 8%, transparent); } }
 .now-tag { font-size: 11px; font-weight: 700; color: var(--accent); margin-left: 6px; }
-.tag { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; margin-left: 6px; background: color-mix(in srgb, #9b5cff 18%, transparent); color: #8b55f0; vertical-align: 1px; }
+.tag { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; margin-left: 6px; background: color-mix(in srgb, var(--accent2) 18%, transparent); color: color-mix(in srgb, var(--accent2) 80%, var(--text)); vertical-align: 1px; }
 .tag.chg { background: color-mix(in srgb, var(--mid) 20%, transparent); color: var(--mid); }
 .empty { text-align: center; padding: 26px 10px; color: var(--hint); }
 .empty div { font-size: 40px; margin-bottom: 6px; }
 
 /* нижний лист */
 .veil { position: fixed; inset: 0; background: rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: .25s; z-index: 20; }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; background: var(--card); border-radius: 26px 26px 0 0; padding: 10px 16px calc(18px + var(--safe-b)); transform: translateY(105%); visibility: hidden; transition: transform .42s cubic-bezier(.2,.9,.25,1), visibility 0s .42s; max-height: 88vh; overflow-y: auto; overscroll-behavior: contain; box-shadow: 0 -10px 40px -12px rgba(0,0,0,.35); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; background: var(--card); border-radius: var(--rh) var(--rh) 0 0; padding: 10px 16px calc(18px + var(--safe-b)); transform: translateY(105%); visibility: hidden; transition: transform .42s cubic-bezier(.2,.9,.25,1), visibility 0s .42s; max-height: 88vh; overflow-y: auto; overscroll-behavior: contain; box-shadow: 0 -10px 40px -12px rgba(0,0,0,.35); }
 .sheet-body.swap { animation: swap .24s ease both; }
 @keyframes swap { from { opacity: 0; transform: translateY(6px); } }
 .open .veil { opacity: 1; pointer-events: auto; }
@@ -173,7 +257,7 @@ button.card.subj::before { content: ""; position: absolute; left: 0; top: 12px; 
 .btn.ghost { background: var(--soft); color: var(--accent); flex: .5; }
 .btn:disabled { background: color-mix(in srgb, var(--hint) 16%, transparent); color: var(--hint); }
 .detail h2 { margin: 4px 0 2px; font-size: 21px; letter-spacing: -.3px; }
-.dhead { margin: -10px -16px 0; padding: 14px 16px 16px; border-radius: 26px 26px 0 0; background: linear-gradient(180deg, hsl(var(--h, 215) 90% 62% / .20), transparent); }
+.dhead { margin: -10px -16px 0; padding: 14px 16px 16px; border-radius: var(--rh) var(--rh) 0 0; background: linear-gradient(180deg, hsl(var(--h, 215) 90% 62% / .20), transparent); }
 .dhead .ico { width: 56px; height: 56px; font-size: 28px; border-radius: 18px; }
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
 .tile { border-radius: 16px; padding: 10px 12px; background: var(--bg); text-align: left; min-width: 0; }
@@ -215,8 +299,8 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 .seg { display: flex; gap: 4px; background: var(--bg); border-radius: 14px; padding: 4px; }
 .seg button { flex: 1; padding: 9px 4px; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--hint); }
 .seg button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.1); }
-.list { background: var(--card); border-radius: var(--r); overflow: hidden; margin-bottom: 10px; }
-.item { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-bottom: 1px solid var(--sep); width: 100%; text-align: left; min-height: 50px; }
+.list { background: var(--card); border-radius: var(--r); overflow: hidden; margin-bottom: var(--gap); }
+.item { display: flex; align-items: center; gap: 12px; padding: calc(var(--pad) - 1px) var(--pad); border-bottom: 1px solid var(--sep); width: 100%; text-align: left; min-height: 50px; }
 .item:last-child { border-bottom: 0; }
 .item .grow { flex: 1; min-width: 0; }
 .item .val { color: var(--hint); font-size: 14px; text-align: right; }
@@ -258,6 +342,56 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .chip[data-g] { cursor: pointer; }
 .tabs.four button { font-size: 13px; }
 .open .toast { bottom: calc(16px + var(--safe-b)); }
+
+/* оформление */
+.hero-btn { position: absolute !important; top: 14px; right: 14px; z-index: 2; width: 36px; height: 36px; border-radius: 50%; font-size: 17px;
+  background: var(--stat-ico, rgba(255,255,255,.2)); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: transform .35s var(--spring); }
+.hero-btn:active { transform: scale(.85) rotate(-20deg); }
+.look-prev { position: relative; overflow: hidden; border-radius: var(--rh); padding: 16px; margin: 4px 0 6px; color: #fff; min-height: 116px;
+  background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 55%, var(--accent2)) 0%, var(--accent) 45%, color-mix(in srgb, var(--accent) 70%, #0a1a3a) 100%);
+  box-shadow: 0 14px 30px -14px color-mix(in srgb, var(--accent) 80%, transparent); transition: border-radius .4s var(--ease); }
+:root[data-hero="glass"] .look-prev { color: var(--text); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent); }
+:root[data-hero="minimal"] .look-prev { color: var(--text); background: var(--bg); box-shadow: none; }
+.look-prev .lp-t { font-weight: 700; font-size: 17px; }
+.look-prev .lp-s { opacity: .8; font-size: 12px; }
+.look-prev .lp-row { display: flex; gap: 6px; margin-top: 14px; }
+.look-prev .lp-row i { flex: 1; height: 36px; border-radius: calc(var(--r) * .6); background: rgba(255,255,255,.18); }
+:root[data-hero="glass"] .look-prev .lp-row i, :root[data-hero="minimal"] .look-prev .lp-row i { background: var(--card); }
+.look-prev .lp-blob { position: absolute; width: 140px; height: 140px; border-radius: 50%; filter: blur(30px); opacity: .55; right: -30px; top: -50px; background: var(--accent2); animation: drift 10s ease-in-out infinite alternate; }
+.swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; padding: 4px 2px; }
+.sw { aspect-ratio: 1; border-radius: 50%; position: relative; background: linear-gradient(135deg, var(--c1), var(--c2));
+  box-shadow: 0 6px 14px -6px var(--c1); transition: transform .35s var(--spring), box-shadow .3s; }
+.sw::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2.5px solid var(--c1); opacity: 0; transform: scale(.8); transition: opacity .25s, transform .35s var(--spring); }
+.sw.on { transform: scale(.86); }
+.sw.on::after { opacity: 1; transform: scale(1.12); }
+.sw.on::before { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 16px; text-shadow: 0 1px 2px rgba(0,0,0,.3); }
+.sw:active { transform: scale(.8); }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+.opt { border-radius: calc(var(--r) * .8); padding: 10px 8px 9px; background: var(--bg); text-align: center; font-size: 12.5px; font-weight: 600; color: var(--hint);
+  box-shadow: inset 0 0 0 1.5px transparent; transition: box-shadow .25s, color .25s, transform .3s var(--spring), background-color .3s; }
+.opt .pv { height: 42px; border-radius: calc(var(--r) * .5); margin-bottom: 7px; position: relative; overflow: hidden; }
+.opt.on { color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); background: var(--soft); }
+.opt:active { transform: scale(.94); }
+.pv.m-light { background: linear-gradient(#f2f3f7 50%, #fff 50%); }
+.pv.m-dark { background: linear-gradient(#0f1115 50%, #1a1d23 50%); }
+.pv.m-black { background: linear-gradient(#000 50%, #111214 50%); }
+.pv.m-auto { background: linear-gradient(110deg, #f2f3f7 50%, #0f1115 50%); }
+.pv.m-tg { background: linear-gradient(135deg, #2aabee, #229ed9); }
+.pv.m-tg::after { content: "✈︎"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 18px; }
+.pv.b-glow { background: radial-gradient(60% 80% at 30% 20%, color-mix(in srgb, var(--accent) 45%, transparent), transparent), var(--card); }
+.pv.b-aurora { background: radial-gradient(50% 70% at 20% 30%, color-mix(in srgb, var(--accent) 55%, transparent), transparent), radial-gradient(50% 70% at 85% 70%, color-mix(in srgb, var(--accent2) 50%, transparent), transparent), var(--card); }
+.pv.b-mesh { background: radial-gradient(80% 60% at 0 0, color-mix(in srgb, var(--accent) 35%, transparent), transparent), radial-gradient(70% 60% at 100% 100%, color-mix(in srgb, var(--accent2) 30%, transparent), transparent), var(--card); }
+.pv.b-dots { background: radial-gradient(color-mix(in srgb, var(--accent) 55%, transparent) 1.2px, transparent 1.5px) 0 0 / 8px 8px, var(--card); }
+.pv.b-plain { background: var(--card); }
+.pv.h-gradient { background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+.pv.h-glass { background: color-mix(in srgb, var(--accent) 14%, var(--card)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); }
+.pv.h-minimal { background: var(--card); }
+.pv.h-minimal::after, .pv.h-glass::after { content: ""; position: absolute; left: 10px; top: 12px; width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--accent); }
+.pv.r { background: var(--card); }
+.pv.r::after { content: ""; position: absolute; left: 22%; right: 22%; top: 9px; bottom: 9px; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+.pv.r-round::after { border-radius: 14px; } .pv.r-normal::after { border-radius: 8px; } .pv.r-sharp::after { border-radius: 3px; }
+.pv.f { background: var(--card); display: grid; place-items: center; color: var(--text); font-weight: 700; }
+
 </style>
 </head>
 <body>
@@ -326,7 +460,6 @@ const WEB_KEY = (() => {
     return fromUrl || localStorage.getItem("web_key") || "";
   } catch (e) { return fromUrl || ""; }
 })();
-const IN_TG = !!(tg && tg.initData);
 function authHeader() { return IN_TG ? "tma " + tg.initData : WEB_KEY ? "key " + WEB_KEY : "tma "; }
 
 async function api(path, body) {
@@ -364,6 +497,7 @@ async function act(op, payload, opts) {
 async function load() {
   try {
     S.data = await api("/api/state");
+    syncLook(S.data.look);
     if (!S.day) S.day = S.data.today;
     const first = !S.loaded;
     S.loaded = true;
@@ -408,14 +542,15 @@ function hero(d) {
   const h = new Date().getHours();
   const hello = h < 5 ? "Доброй ночи" : h < 12 ? "Доброе утро" : h < 18 ? "Добрый день" : "Добрый вечер";
   return `<div class="hero"><i class="blob b1"></i><i class="blob b2"></i>
+    <button class="hero-btn" onclick="openLook()" aria-label="Оформление">🎨</button>
     <div class="hello">${hello}${d.user.name ? "," : ""}</div>
     <h1>${d.user.name ? esc(d.user.name) + " 👋" : esc(d.semester)}</h1>
     <div class="phase">${esc(d.user.name ? d.semester : "")}${d.phase ? (d.user.name ? " · " : "") + esc(d.phase) : ""}</div>
     <div class="hero-row">
       <div class="ring">
         <svg width="104" height="104" viewBox="0 0 104 104">
-          <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#bff4ff"/></linearGradient></defs>
-          <circle cx="52" cy="52" r="${R}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="9"/>
+          <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--ring1,#ffffff)"/><stop offset="1" style="stop-color:var(--ring2,#bff4ff)"/></linearGradient></defs>
+          <circle class="track" cx="52" cy="52" r="${R}" fill="none" stroke-width="9"/>
           <circle class="prog" cx="52" cy="52" r="${R}" fill="none" stroke="url(#rg)" stroke-width="9" stroke-linecap="round"
             stroke-dasharray="${L}" stroke-dashoffset="${RING.offset ?? L}" data-to="${L * (1 - share)}" style="transition:stroke-dashoffset 1.1s cubic-bezier(.2,.8,.2,1)"/>
         </svg>
@@ -1006,6 +1141,8 @@ function moreTab(d) {
     <div class="field"><span>Итог с экзаменом</span>${seg([["avg", "(семестр + экзамен) / 2"], ["exam", "Только экзамен"]], st.final_mode, "act('settings',{final_mode:$})")}</div>
     <div class="field"><span>Шкала</span>${seg([[10, "10-балльная"], [5, "5-балльная"]], st.scale, "act('settings',{scale:$})")}</div>
     <div class="list"><div class="item"><span class="grow">Сдано от</span><span class="stepper"><button onclick="act('settings',{pass_mark:${Math.max(1, st.pass_mark - 1)}},{quiet:true})">−</button><b>${st.pass_mark}</b><button onclick="act('settings',{pass_mark:${Math.min(st.scale, st.pass_mark + 1)}},{quiet:true})">+</button></span></div></div>
+    <div class="section">Оформление</div>
+    <div class="list">${row("🎨 Тема, цвет, фон и анимации", lookSummary(), "openLook()")}</div>
     ${IN_TG ? `<div class="section">Приложение на телефоне</div>
     <div class="list">${row("📲 На экран «Домой» — открывать без Telegram", null, "act('phone_link')")}</div>` : ""}
     <div class="list">${row("🎓 Стипендия", d.stipend && d.stipend.base ? num(d.stipend.base) + " руб" : "настроить", "openStipend()")}</div>
@@ -1158,6 +1295,71 @@ async function onbFinish() {
 
 /* ---------- нижний лист ---------- */
 
+/* ---------- оформление ---------- */
+
+const LOOK_LABELS = {
+  mode: [["tg", "Как в Telegram"], ["auto", "Авто"], ["light", "Светлая"], ["dark", "Тёмная"], ["black", "Чёрная"]],
+  bg: [["glow", "Свечение"], ["aurora", "Сияние"], ["mesh", "Градиент"], ["dots", "Точки"], ["plain", "Чистый"]],
+  hero: [["gradient", "Градиент"], ["glass", "Стекло"], ["minimal", "Минимал"]],
+  radius: [["round", "Круглые"], ["normal", "Обычные"], ["sharp", "Строгие"]],
+  font: [["s", "Мелкий"], ["m", "Обычный"], ["l", "Крупный"]],
+  motion: [["full", "Все"], ["less", "Меньше"], ["off", "Без анимаций"]],
+  density: [["normal", "Просторно"], ["compact", "Компактно"]],
+};
+function lookSummary() {
+  const a = ACCENTS[LOOK.accent] || ACCENTS.blue;
+  const m = (LOOK_LABELS.mode.find(([k]) => k === LOOK.mode) || [, ""])[1];
+  return esc(a[0] + " · " + m.toLowerCase());
+}
+function syncLook(server) {
+  const next = Object.assign(lookDefaults(), server || {});
+  if (JSON.stringify(next) === JSON.stringify(LOOK)) return;
+  LOOK = next; lsSet("look", JSON.stringify(LOOK)); applyLook(S.loaded);
+}
+let lookTimer = null;
+function saveLook() {
+  lsSet("look", JSON.stringify(LOOK));
+  clearTimeout(lookTimer);
+  lookTimer = setTimeout(() => { api("/api/do", { op: "look", look: LOOK }).catch(() => toast("Не сохранил оформление — проверь интернет")); }, 500);
+}
+function setLook(key, value) {
+  if (LOOK[key] === value) return;
+  LOOK[key] = value;
+  applyLook(true); haptic("light"); saveLook();
+  if (S.sheet === lookSheet) drawSheet();
+}
+function resetLook() {
+  LOOK = lookDefaults();
+  applyLook(true); haptic("light"); saveLook();
+  if (S.sheet === lookSheet) drawSheet();
+}
+function openLook() { openSheet(lookSheet); }
+function lookOpts(key, preview) {
+  const items = LOOK_LABELS[key].filter(([k]) => key !== "mode" || k !== "tg" || IN_TG);
+  return `<div class="opts">${items.map(([k, t]) => `<button class="opt ${LOOK[key] === k ? "on" : ""}" onclick="setLook('${key}','${k}')">${preview ? preview(k) : ""}${t}</button>`).join("")}</div>`;
+}
+function lookSheet() {
+  const tgBtn = (window.Telegram && Telegram.WebApp && Telegram.WebApp.themeParams || {}).button_color || "#2aabee";
+  const sw = Object.entries(ACCENTS).filter(([k]) => k !== "tg" || IN_TG).map(([k, a]) => {
+    const c1 = k === "tg" ? tgBtn : a[1], c2 = k === "tg" ? "#9b5cff" : a[2];
+    return `<button class="sw ${LOOK.accent === k ? "on" : ""}" style="--c1:${c1};--c2:${c2}" onclick="setLook('accent','${k}')" aria-label="${a[0]}"></button>`;
+  }).join("");
+  const name = (ACCENTS[LOOK.accent] || ACCENTS.blue)[0];
+  return `<h2 style="margin:4px 0 10px">🎨 Оформление</h2>
+    <div class="look-prev"><i class="lp-blob"></i><div style="position:relative"><div class="lp-t">Так будет выглядеть</div><div class="lp-s">${esc(name)} · меняется сразу</div>
+      <div class="lp-row"><i></i><i></i><i></i></div></div></div>
+    <h3>Тема</h3>${lookOpts("mode", (k) => `<div class="pv m-${k}"></div>`)}
+    <h3>Цвет — ${esc(name)}</h3><div class="swatches">${sw}</div>
+    <h3>Фон</h3>${lookOpts("bg", (k) => `<div class="pv b-${k}"></div>`)}
+    <h3>Шапка</h3>${lookOpts("hero", (k) => `<div class="pv h-${k}"></div>`)}
+    <h3>Скругления</h3>${lookOpts("radius", (k) => `<div class="pv r r-${k}"></div>`)}
+    <h3>Размер текста</h3>${lookOpts("font", (k) => `<div class="pv f" style="font-size:${{ s: 14, m: 17, l: 21 }[k]}px">Аа</div>`)}
+    <h3>Анимации</h3>${seg(LOOK_LABELS.motion, LOOK.motion, "setLook('motion',$)")}
+    <h3>Плотность</h3>${seg(LOOK_LABELS.density, LOOK.density, "setLook('density',$)")}
+    <div class="help">Оформление одно на Telegram и приложение с экрана «Домой».</div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" style="flex:1" onclick="resetLook()">Как было</button><button class="btn" onclick="closeSheet()">Готово</button></div>`;
+}
+
 function openSheet(fn) {
   S.sheet = fn;
   S.drawn = document.body.classList.contains("open") ? S.drawn : fn;  // новое окно — без «перелистывания»
@@ -1220,18 +1422,12 @@ $("veil").onclick = closeSheet;
 if (tg) {
   tg.ready();
   tg.expand();
-  try { tg.setHeaderColor("secondary_bg_color"); tg.setBackgroundColor("secondary_bg_color"); } catch (e) {}
-  if (IN_TG) {
-    document.documentElement.dataset.theme = tg.colorScheme || "light";
-    tg.onEvent("themeChanged", () => { document.documentElement.dataset.theme = tg.colorScheme; });
-  }
+  tg.onEvent("themeChanged", () => applyLook(true));
   tg.BackButton.onClick(closeSheet);
 }
-if (!IN_TG) {  // с экрана «Домой» или в браузере — тема как у телефона
-  const dark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)");
-  const apply = () => { document.documentElement.dataset.theme = dark && dark.matches ? "dark" : "light"; };
-  apply();
-  if (dark && dark.addEventListener) dark.addEventListener("change", apply);
+if (window.matchMedia) {  // «Авто»: тема меняется вместе с телефоном
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  if (dark.addEventListener) dark.addEventListener("change", () => { if (LOOK.mode === "auto" || (LOOK.mode === "tg" && !IN_TG)) applyLook(true); });
 }
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden) return;

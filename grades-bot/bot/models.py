@@ -93,6 +93,7 @@ class User(Row):
     digest_seen: str | None = None
     stip_base: float | None = None  # базовая стипендия, руб; None — не указана
     stip_rules: str | None = None  # пороги «средний:коэффициент»; None — по умолчанию
+    look: str | None = None  # оформление приложения, JSON (см. look.py)
     web_key: str | None = None  # sha256 ключа личной ссылки на приложение вне Telegram
 
     BOOL = frozenset({"onboarded", "skip_sunday", "works_reminders", "clean_chat", "blocked", "chg_auto", "digest_on"})

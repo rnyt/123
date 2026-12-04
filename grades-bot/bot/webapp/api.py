@@ -636,6 +636,14 @@ async def op_digest_test(repo: Repo, user: User, r: Req, bot: Bot | None) -> str
     raise ApiError("На ближайшую неделю пар нет — сводке нечего показать")
 
 
+@op("look")
+async def op_look(repo: Repo, user: User, r: Req, bot: Bot | None) -> None:
+    """Оформление: присылают целиком (что выбрано), неизвестное отбрасываем. Пустое — как было по умолчанию."""
+    from .. import look
+
+    await repo.update_user(user.id, look=look.dump(look.clean(r.body.get("look"))))
+
+
 @op("phone_link")
 async def op_phone_link(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
     """Личная ссылка на приложение вне Telegram (для экрана «Домой»). Старая перестаёт работать."""

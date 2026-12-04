@@ -32,7 +32,7 @@ _USER_FIELDS = {
     "skip_sunday", "works_reminders", "tz", "clean_chat", "panel_msg_id", "last_data_at",
     "last_reminded_at", "snooze_until", "blocked", "final_mode", "calc_mode", "bells", "subgroup",
     "src_url", "src_group", "src_hash", "src_seen", "chg_url", "chg_auto", "chg_seen",
-    "digest_on", "digest_time", "digest_seen", "stip_base", "stip_rules", "web_key",
+    "digest_on", "digest_time", "digest_seen", "stip_base", "stip_rules", "web_key", "look",
 }  # fmt: skip
 _SEMESTER_FIELDS = {
     "title", "course", "term", "session_start", "session_end", "holidays_start", "holidays_end",

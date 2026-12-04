@@ -241,6 +241,10 @@ MIGRATIONS: list[str] = [
     ALTER TABLE users ADD COLUMN web_key TEXT;
     CREATE UNIQUE INDEX ix_users_web_key ON users(web_key) WHERE web_key IS NOT NULL;
     """,
+    # v12: оформление приложения (JSON: тема, цвет, фон…) — одинаковое в Telegram и на экране «Домой».
+    """
+    ALTER TABLE users ADD COLUMN look TEXT;
+    """,
 ]
 
 

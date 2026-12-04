@@ -19,6 +19,7 @@ from urllib.parse import parse_qsl
 from .. import clock, screens, webkey
 from ..dates import fmt_range
 from ..logic import Overview, display_name
+from ..look import load as load_look
 from ..models import PRACTICE_LABEL, User
 from ..plan_text import now_local, practice_phase
 from ..schedule import EVEN, KIND_LABEL, ODD, PARITY_LABEL, WEEKDAYS, fmt_bell, progress, slot_name, week_of
@@ -243,6 +244,7 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
             "digest_on": bool(user.digest_on),
             "digest_time": user.digest_time or "07:30",
         },
+        "look": load_look(user.look),
         "stipend": compute_stipend(user, ov).as_dict(),
         "site": {
             "url": user.src_url or "",
