@@ -226,3 +226,26 @@ async def test_look_is_saved_and_cleaned(env) -> None:
         assert state["look"] == {"mode": "black", "accent": "violet", "bg": "aurora", "hero": "glass"}
         resp = await http.post("/api/do", headers=auth, json={"op": "look", "look": None})
         assert (await resp.json())["state"]["look"] == {}
+
+
+async def test_hours_for_many_subjects_at_once(env) -> None:
+    """Баг: часы сохранялись только у первого предмета — теперь все одним запросом."""
+    user, subjects = await _ready(env)
+    ids = [s.id for s in subjects.values()]
+    app = make_app(env.repo, TOKEN)
+    auth = {"Authorization": "tma " + init_data()}
+    async with TestClient(TestServer(app)) as http:
+        items = [{"id": sid, "hours": 40 + i * 10, "lab_hours": 8 if i == 1 else None} for i, sid in enumerate(ids)]
+        resp = await http.post("/api/do", headers=auth, json={"op": "hours_many", "items": items})
+        assert resp.status == 200, await resp.text()
+        saved = {s["id"]: (s["hours"], s["lab_hours"]) for s in (await resp.json())["state"]["subjects"]}
+        assert [saved[sid] for sid in ids] == [(40 + i * 10, 8 if i == 1 else None) for i in range(len(ids))]
+        bad = await http.post("/api/do", headers=auth, json={"op": "hours_many", "items": [{"id": 99999, "hours": 5}]})
+        assert bad.status == 400
+
+
+def test_look_widgets_cleaned() -> None:
+    from bot.look import clean
+
+    assert clean({"widgets": ["next", "evil", "rooms", "next", 5]}) == {"widgets": ["next", "rooms"]}
+    assert clean({"widgets": "next"}) == {}

@@ -22,7 +22,8 @@ const ACCENTS = {
   amber: ["Янтарный", "#f59e0b", "#ef4444"], green: ["Зелёный", "#22c55e", "#06b6d4"], teal: ["Бирюзовый", "#14b8a6", "#3b82f6"],
   mint: ["Мятный", "#10b981", "#a3e635"], graphite: ["Графит", "#64748b", "#a5b4fc"],
 };
-function lookDefaults() { return { mode: IN_TG ? "tg" : "auto", accent: IN_TG ? "tg" : "blue", bg: "glow", hero: "gradient", radius: "normal", font: "m", motion: "full", density: "normal" }; }
+const WIDGETS_DEFAULT = ["next", "today", "stipend", "attention", "best"];
+function lookDefaults() { return { mode: IN_TG ? "tg" : "auto", accent: IN_TG ? "tg" : "blue", bg: "glow", hero: "gradient", radius: "normal", font: "m", motion: "full", density: "normal", widgets: WIDGETS_DEFAULT.slice() }; }
 let LOOK = (() => { try { return Object.assign(lookDefaults(), JSON.parse(localStorage.getItem("look") || "{}")); } catch (e) { return lookDefaults(); } })();
 function accentColors() {
   const w = window.Telegram && Telegram.WebApp, p = (w && w.themeParams) || {};
@@ -342,6 +343,83 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .chip[data-g] { cursor: pointer; }
 .tabs.four button { font-size: 13px; }
 .open .toast { bottom: calc(16px + var(--safe-b)); }
+
+/* виджеты */
+#app.anim .widget { animation: rise .55s var(--ease) both; }
+#app.anim .widget .card, #app.anim .widget .section, #app.anim .widget .list { animation: none; }
+.w-h { font-size: 13px; font-weight: 700; color: var(--hint); margin-bottom: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.w-row { display: flex; gap: 14px; align-items: center; }
+.w-row .grow { flex: 1; min-width: 0; }
+.w-name { font-size: 18px; font-weight: 700; letter-spacing: -.2px; line-height: 1.25; }
+.w-after { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--sep); font-size: 13px; color: var(--hint); }
+.w-after b { color: var(--text); }
+.w-next { position: relative; overflow: hidden; }
+.w-next::after { content: ""; position: absolute; right: -50px; top: -60px; width: 170px; height: 170px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%); }
+.w-next.on { box-shadow: var(--lift), inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent); }
+.room { flex: none; min-width: 58px; height: 58px; padding: 0 8px; border-radius: calc(var(--r) * .8); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  background: linear-gradient(140deg, var(--accent), var(--accent2)); color: #fff; box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--accent) 85%, transparent); }
+.room.big { min-width: 76px; max-width: 120px; height: 76px; }
+.room span { font-size: 10px; font-weight: 700; opacity: .85; text-transform: uppercase; letter-spacing: .4px; }
+.room b { font-size: 22px; font-weight: 800; letter-spacing: -.5px; line-height: 1.05; font-variant-numeric: tabular-nums; max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room.big b { font-size: 28px; }
+.room.l1 b { font-size: 21px; } .room.l2 b { font-size: 16px; letter-spacing: -.2px; }
+.live { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 20px; font-size: 12px; background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
+.live i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: blink 1.6s ease-in-out infinite; }
+.live.soon { background: var(--soft); color: var(--accent); }
+@keyframes blink { 50% { opacity: .25; transform: scale(.7); } }
+.rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.rt { border-radius: calc(var(--r) * .7); padding: 9px 10px; background: var(--bg); min-width: 0; transition: transform .3s var(--spring); }
+.rt span { display: block; font-size: 11px; color: var(--hint); font-weight: 600; }
+.rt b { display: block; font-size: 24px; font-weight: 800; letter-spacing: -.5px; margin: 2px 0; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt b.l1 { font-size: 20px; } .rt b.l2 { font-size: 16px; letter-spacing: -.2px; padding: 3px 0 2px; }
+.rt i { display: block; font-style: normal; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt.past { opacity: .45; }
+.rt.cur { background: linear-gradient(140deg, var(--accent), var(--accent2)); color: #fff; box-shadow: 0 10px 22px -12px var(--accent); }
+.rt.cur span { color: inherit; opacity: .85; }
+.rt.chg { box-shadow: inset 0 0 0 1.5px var(--mid); }
+.w-line { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--sep); width: 100%; text-align: left; }
+.w-line:last-child { border-bottom: 0; }
+.w-line > b { width: 24px; height: 24px; border-radius: 8px; background: var(--soft); color: var(--accent); display: grid; place-items: center; font-size: 13px; flex: none; }
+.w-line .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-line .rm { font-weight: 800; font-size: 13px; padding: 3px 8px; border-radius: 8px; color: #fff; background: linear-gradient(140deg, var(--accent), var(--accent2)); }
+.wl { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.wl i { font-style: normal; font-size: 11.5px; font-weight: 700; padding: 3px 7px; border-radius: 7px; background: var(--soft); color: var(--accent); }
+.wl i.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+.wk { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.wk button { display: grid; justify-items: center; gap: 4px; padding: 6px 0; border-radius: 12px; transition: background-color .25s, transform .3s var(--spring); }
+.wk button:active { transform: scale(.92); }
+.wk .col { width: 14px; height: 54px; border-radius: 7px; background: var(--sep); display: flex; align-items: flex-end; overflow: hidden; }
+.wk .col i { width: 100%; border-radius: 7px; background: linear-gradient(180deg, var(--accent2), var(--accent)); }
+#app.anim .wk .col i, #app.anim .mkb i { animation: growUp .9s var(--ease) both .2s; }
+@keyframes growUp { from { height: 0; width: 0; } }
+.wk b { font-size: 14px; }
+.wk span { font-size: 11px; color: var(--hint); font-weight: 600; }
+.wk .on { background: var(--soft); }
+.wk .on span, .wk .on b { color: var(--accent); }
+.cd { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); }
+.cd .card { margin-bottom: var(--gap); }
+.cdt { position: relative; overflow: hidden; }
+.cdt span { font-size: 22px; }
+.cdt b { display: block; font-size: 34px; font-weight: 800; letter-spacing: -1px; line-height: 1.05; margin-top: 4px; font-variant-numeric: tabular-nums;
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cdt i { font-style: normal; font-size: 12.5px; color: var(--hint); font-weight: 600; }
+.mk { display: grid; grid-template-columns: minmax(0, 1.1fr) 1.4fr 28px; gap: 10px; align-items: center; width: 100%; padding: 6px 0; text-align: left; }
+.mk span { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkb { height: 8px; border-radius: 4px; background: var(--sep); overflow: hidden; }
+.mkb i { display: block; height: 100%; border-radius: 4px; }
+.mk b { text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; }
+.w-edit { display: block; margin: 16px auto 0; padding: 10px 18px; border-radius: 20px; background: var(--soft); color: var(--accent); font-weight: 600; font-size: 13.5px; transition: transform .3s var(--spring); }
+.w-edit:active { transform: scale(.94); }
+.wi .wic, .wa .wic { width: 34px; height: 34px; border-radius: 11px; background: var(--soft); display: grid; place-items: center; font-size: 17px; flex: none; }
+.wb { width: 32px; height: 32px; border-radius: 10px; background: var(--bg); color: var(--text); font-weight: 700; transition: transform .25s var(--spring), opacity .2s; }
+.wb:disabled { opacity: .3; }
+.wb:active:not(:disabled) { transform: scale(.88); }
+.wb.del { color: var(--danger); }
+.wadd { display: grid; gap: 8px; }
+.wa { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; margin: 0; }
+.wa .grow { flex: 1; min-width: 0; }
+.wa .plus { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 800; background: linear-gradient(140deg, var(--accent), var(--accent2)); flex: none; }
 
 /* оформление */
 .hero-btn { position: absolute !important; top: 14px; right: 14px; z-index: 2; width: 36px; height: 36px; border-radius: 50%; font-size: 17px;
@@ -673,18 +751,153 @@ function pairsOf(day) {
 }
 
 function homeTab(d) {
-  const today = d.week.find((x) => x.date === d.today);
-  const problems = d.subjects.filter((s) => s.problems.length);
-  const top = [...d.subjects].filter((s) => s.mark != null).sort((a, b) => b.mark - a.mark).slice(0, 3);
-  return `
-    <div class="section">Сегодня${d.parity ? " · " + esc(d.parity) : ""}</div>
-    ${d.plan.has ? pairsOf(today) : `<button class="card empty" style="width:100%" onclick="setTab('schedule')"><div>🗓</div>Расписание пока не заполнено — нажми, чтобы добавить</button>`}
-    ${stipCard(d)}
-    ${d.sem.complete ? `<button class="card subj" onclick="archiveAsk()"><div class="ico">🗂</div><div class="mid"><div class="name">Сессия закрыта</div><div class="small muted">Отправить семестр в архив и начать новый</div></div></button>` : ""}
-    ${problems.length ? `<div class="section">Требует внимания</div>` + problems.map((s) => `
+  const list = (LOOK.widgets && LOOK.widgets.length ? LOOK.widgets : []).filter((k) => WIDGETS[k]);
+  const archive = d.sem.complete ? `<button class="card subj" onclick="archiveAsk()"><div class="ico">🗂</div><div class="mid"><div class="name">Сессия закрыта</div><div class="small muted">Отправить семестр в архив и начать новый</div></div></button>` : "";
+  const body = list.map((k) => { try { return `<div class="widget" id="w-${k}">${WIDGETS[k].draw(d)}</div>`; } catch (e) { return ""; } }).join("");
+  return archive + (body || `<div class="card empty"><div>🧩</div>Главная пустая — добавь виджеты</div>`) +
+    `<button class="w-edit" onclick="openWidgets()">🧩 Настроить виджеты</button>`;
+}
+
+/* ---------- виджеты главной ---------- */
+
+function mins(t) { const m = /(\d{1,2}):(\d{2})/.exec(t || ""); return m ? +m[1] * 60 + +m[2] : null; }
+function span(time) { const p = String(time || "").split(/[–-]/); return [mins(p[0]), mins(p[1])]; }
+function nowMin() { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); }
+function inTime(m) {
+  if (m < 60) return m + " мин";
+  const h = Math.floor(m / 60), r = m % 60;
+  return h + " ч" + (r ? " " + r + " мин" : "");
+}
+function dayWord(day, d) {
+  const diff = Math.round((new Date(day.date) - new Date(d.today)) / 86400000);
+  return diff === 0 ? "Сегодня" : diff === 1 ? "Завтра" : diff === 2 ? "Послезавтра" : day.label;
+}
+function liveSlots(day) { return day ? day.slots.filter((s) => s.status !== "cancelled" && s.name !== "Нет пары") : []; }
+function nextStudyDay(d, after) {
+  return d.week.find((x) => x.date > after && !x.practice && liveSlots(x).length) || null;
+}
+/* Длинный номер кабинета («Комп.1», «А-212б») — шрифт помельче, чтобы влез целиком. */
+function roomSize(text) { const n = String(text || "").length; return n <= 3 ? "" : n <= 5 ? "l1" : "l2"; }
+function roomTile(s, big) {
+  const t = s.room || s.pair;
+  return `<div class="room ${big ? "big" : ""} ${roomSize(t)}"><span>${s.room ? "ауд." : "пара"}</span><b>${esc(t)}</b></div>`;
+}
+function noPlan() { return `<button class="card empty" style="width:100%" onclick="setTab('schedule')"><div>🗓</div>Расписание пока не заполнено — нажми, чтобы добавить</button>`; }
+
+const WIDGETS = {
+  next: { name: "Следующая пара", icon: "⏰", about: "Кабинет крупно, сколько до начала или до конца, что потом", draw(d) {
+    if (!d.plan.has) return noPlan();
+    const today = d.week.find((x) => x.date === d.today), now = nowMin();
+    const slots = liveSlots(today);
+    let cur = slots.find((s) => { const [a, b] = span(s.time); return a != null && b != null && now >= a && now < b; });
+    let next = slots.find((s) => { const [a] = span(s.time); return a != null && a > now; });
+    if (!cur && !next) {
+      const day = nextStudyDay(d, d.today);
+      if (!day) return `<div class="card w-next"><div class="w-h">⏰ Следующая пара</div><div class="muted">На ближайшие две недели пар нет 🌿</div></div>`;
+      const s = liveSlots(day)[0];
+      return `<div class="card w-next"><div class="w-h">⏰ ${esc(dayWord(day, d))} первая пара</div>
+        <div class="w-row">${roomTile(s, true)}<div class="grow"><div class="w-name">${esc(s.name)}</div><div class="muted small">${s.pair} пара · ${esc(s.time)}${s.kind ? " · " + esc(s.kind) : ""}</div></div></div></div>`;
+    }
+    const s = cur || next, [a, b] = span(s.time);
+    const after = slots[slots.indexOf(s) + 1];
+    const live = cur ? `<span class="live"><i></i>идёт · ещё ${inTime(b - now)}</span>` : `<span class="live soon">через ${inTime(a - now)}</span>`;
+    const share = cur ? Math.round(((now - a) / Math.max(1, b - a)) * 100) : 0;
+    return `<div class="card w-next ${cur ? "on" : ""}"><div class="w-h">⏰ ${cur ? "Сейчас" : "Следующая пара"} ${live}</div>
+      <div class="w-row">${roomTile(s, true)}<div class="grow"><div class="w-name">${esc(s.name)}${s.status === "changed" ? '<span class="tag chg">замена</span>' : ""}</div>
+      <div class="muted small">${s.pair} пара · ${esc(s.time)}${s.kind ? " · " + esc(s.kind) : ""}</div></div></div>
+      ${cur ? `<div class="bar"><i style="width:${share}%"></i></div>` : ""}
+      ${after ? `<div class="w-after">Потом: <b>${after.pair}.</b> ${esc(after.name)}${after.room ? ` · ауд. <b>${esc(after.room)}</b>` : ""} · ${esc(after.time.split(/[–-]/)[0])}</div>` : `<div class="w-after">Это последняя пара сегодня 🎉</div>`}</div>`;
+  } },
+  rooms: { name: "Кабинеты на сегодня", icon: "🚪", about: "Плитки: номер пары, кабинет и предмет", draw(d) {
+    if (!d.plan.has) return noPlan();
+    const today = d.week.find((x) => x.date === d.today);
+    let day = liveSlots(today).length ? today : nextStudyDay(d, d.today);
+    if (!day) return `<div class="card"><div class="w-h">🚪 Кабинеты</div><div class="muted">Пар нет</div></div>`;
+    const now = nowMin();
+    return `<div class="card"><div class="w-h">🚪 Кабинеты · ${esc(dayWord(day, d).toLowerCase())}</div><div class="rooms">` + liveSlots(day).map((s) => {
+      const [a, b] = span(s.time), cur = day === today && a != null && now >= a && now < b;
+      return `<div class="rt ${s.past && day === today ? "past" : ""} ${cur ? "cur" : ""} ${s.status === "changed" ? "chg" : ""}"><span>${s.pair} пара · ${esc(s.time.split(/[–-]/)[0])}</span><b class="${roomSize(s.room)}">${esc(s.room || "—")}</b><i>${esc(s.name)}</i></div>`;
+    }).join("") + `</div></div>`;
+  } },
+  today: { name: "Пары сегодня", icon: "📋", about: "Весь день по порядку: время, кабинеты, замены", draw(d) {
+    const today = d.week.find((x) => x.date === d.today);
+    return `<div class="section">Сегодня${d.parity ? " · " + esc(d.parity) : ""}</div>` + (d.plan.has ? pairsOf(today) : noPlan());
+  } },
+  tomorrow: { name: "Следующий учебный день", icon: "🌅", about: "Пары на завтра (или ближайший день с парами)", draw(d) {
+    if (!d.plan.has) return noPlan();
+    const day = nextStudyDay(d, d.today);
+    if (!day) return `<div class="card"><div class="w-h">🌅 Дальше</div><div class="muted">Пар не видно</div></div>`;
+    return `<div class="card"><div class="w-h">🌅 ${esc(dayWord(day, d))} · ${liveSlots(day).length} ${plural(liveSlots(day).length, "пара", "пары", "пар")}</div>` +
+      liveSlots(day).map((s) => `<div class="w-line"><b>${s.pair}</b><span class="grow">${esc(s.name)}${s.status === "changed" ? '<span class="tag chg">замена</span>' : ""}</span><span class="muted">${esc(s.time.split(/[–-]/)[0])}</span>${s.room ? `<span class="rm">${esc(s.room)}</span>` : ""}</div>`).join("") + `</div>`;
+  } },
+  week: { name: "Неделя", icon: "📅", about: "Сколько пар по дням, сегодня выделено", draw(d) {
+    if (!d.plan.has) return noPlan();
+    const i = d.week.findIndex((x) => x.date === d.today), mon = Math.max(0, i - ((new Date(d.today).getDay() + 6) % 7));
+    const days = d.week.slice(mon, mon + 6), max = Math.max(1, ...days.map((x) => liveSlots(x).length));
+    return `<div class="card"><div class="w-h">📅 Неделя</div><div class="wk">` + days.map((x) => {
+      const n = x.practice ? 0 : liveSlots(x).length;
+      return `<button class="${x.today ? "on" : ""}" onclick="S.day='${x.date}';setTab('schedule')"><div class="col"><i style="height:${Math.round((n / max) * 100)}%"></i></div><b>${n || (x.practice ? "🏭" : "—")}</b><span>${esc(x.label.split(" ")[0])}</span></button>`;
+    }).join("") + `</div></div>`;
+  } },
+  countdown: { name: "Сколько осталось", icon: "⏳", about: "Дни до сессии и до каникул", draw(d) {
+    const left = (iso) => iso ? Math.ceil((new Date(iso) - new Date(d.today)) / 86400000) : null;
+    const items = [["🎓", "до сессии", left(d.sem.session_start)], ["🏖", "до каникул", left(d.sem.holidays_start)]].filter((x) => x[2] != null && x[2] >= 0);
+    if (!items.length) return `<button class="card empty" style="width:100%" onclick="setTab('more')"><div>⏳</div>Укажи даты сессии и каникул во вкладке «Ещё»</button>`;
+    return `<div class="cd">` + items.map(([ic, t, n]) => `<div class="card cdt"><span>${ic}</span><b>${n}</b><i>${plural(n, "день", "дня", "дней")} ${t}</i></div>`).join("") + `</div>`;
+  } },
+  stipend: { name: "Стипендия", icon: "🎓", about: "Коэффициент, сумма и сколько добрать", draw: (d) => stipCard(d) },
+  marks: { name: "Отметки по предметам", icon: "📊", about: "Столбики: у какого предмета какая отметка", draw(d) {
+    const list = d.subjects.filter((s) => s.mark != null && !s.practice).sort((a, b) => b.mark - a.mark);
+    if (!list.length) return `<div class="card"><div class="w-h">📊 Отметки</div><div class="muted">Пока нет оценок</div></div>`;
+    return `<div class="card"><div class="w-h">📊 Отметки по предметам</div>` + list.map((s) => `<button class="mk" onclick="openSubject(${s.id})"><span>${esc(s.short || s.name)}</span>
+      <div class="mkb"><i style="width:${Math.round((s.mark / d.user.max) * 100)}%;background:${color(s.mark)}"></i></div><b style="color:${color(s.mark)}">${s.mark}</b></button>`).join("") + `</div>`;
+  } },
+  works: { name: "Что сдать", icon: "🔬", about: "Несданные лабораторные и практические", draw(d) {
+    const list = d.subjects.map((s) => [s, s.work_list.filter((w) => !w.passed)]).filter(([, w]) => w.length);
+    if (!list.length) return `<div class="card"><div class="w-h">🔬 Что сдать</div><div class="muted">Все работы сданы ✅</div></div>`;
+    return `<div class="card"><div class="w-h">🔬 Что сдать · ${list.reduce((n, [, w]) => n + w.length, 0)}</div>` + list.map(([s, w]) => `<button class="w-line" onclick="openSubject(${s.id})"><span class="grow">${esc(s.short || s.name)}</span>
+      <span class="wl">${w.slice(0, 5).map((x) => `<i class="${x.failed ? "bad" : ""}">${esc((x.kind === "lab" ? "ЛР" : "ПР") + " " + (x.num || ""))}</i>`).join("")}${w.length > 5 ? `<i>+${w.length - 5}</i>` : ""}</span></button>`).join("") + `</div>`;
+  } },
+  attention: { name: "Требует внимания", icon: "⚠️", about: "Долги, нет ОКР, не зачтены работы", draw(d) {
+    const problems = d.subjects.filter((s) => s.problems.length);
+    if (!problems.length) return "";
+    return `<div class="section">Требует внимания</div>` + problems.map((s) => `
       <button class="card subj" style="--h:${hue(s.id)}" onclick="openSubject(${s.id})"><div class="ico">${esc(s.icon)}</div>
-      <div class="mid"><div class="name">${esc(s.short || s.name)}</div><div class="warn">${s.problems.map(esc).join("<br>")}</div></div></button>`).join("") : ""}
-    ${top.length ? `<div class="section">Лучшие предметы</div>` + top.map(subjectCard).join("") : ""}`;
+      <div class="mid"><div class="name">${esc(s.short || s.name)}</div><div class="warn">${s.problems.map(esc).join("<br>")}</div></div></button>`).join("");
+  } },
+  best: { name: "Лучшие предметы", icon: "🏆", about: "Три предмета с самыми высокими отметками", draw(d) {
+    const top = [...d.subjects].filter((s) => s.mark != null).sort((a, b) => b.mark - a.mark).slice(0, 3);
+    return top.length ? `<div class="section">Лучшие предметы</div>` + top.map(subjectCard).join("") : "";
+  } },
+};
+function plural(n, one, few, many) { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b === 1 ? one : b >= 2 && b <= 4 ? few : many; }
+
+/* «Следующая пара» и кабинеты живут: раз в 30 с перерисовываются сами. */
+setInterval(() => {
+  if (!S.data || S.tab !== "home" || document.hidden) return;
+  for (const k of ["next", "rooms"]) { const el = $("w-" + k); if (el) el.innerHTML = WIDGETS[k].draw(S.data); }
+}, 30000);
+
+function setWidgets(list) {
+  LOOK.widgets = list;
+  haptic("light"); saveLook();
+  if (S.sheet === widgetsSheet) drawSheet();
+  if (S.tab === "home") render();
+}
+function widgetMove(i, delta) { const w = LOOK.widgets.slice(), j = i + delta; if (j < 0 || j >= w.length) return; [w[i], w[j]] = [w[j], w[i]]; setWidgets(w); }
+function widgetDel(i) { const w = LOOK.widgets.slice(); w.splice(i, 1); setWidgets(w); }
+function widgetAdd(k) { setWidgets([...LOOK.widgets.filter((x) => x !== k), k]); toast(WIDGETS[k].icon + " Добавил «" + WIDGETS[k].name + "»"); }
+function openWidgets() { openSheet(widgetsSheet); }
+function widgetsSheet() {
+  const on = LOOK.widgets.filter((k) => WIDGETS[k]);
+  const off = Object.keys(WIDGETS).filter((k) => !on.includes(k));
+  return `<h2 style="margin:4px 0">🧩 Виджеты на главной</h2>
+    <div class="help">Порядок — стрелками. Изменения видны сразу.</div>
+    <h3>На главной · ${on.length}</h3>
+    ${on.length ? `<div class="list">` + on.map((k, i) => `<div class="item wi"><span class="wic">${WIDGETS[k].icon}</span><span class="grow">${esc(WIDGETS[k].name)}</span>
+      <button class="wb" ${i ? "" : "disabled"} onclick="widgetMove(${i},-1)">↑</button><button class="wb" ${i < on.length - 1 ? "" : "disabled"} onclick="widgetMove(${i},1)">↓</button><button class="wb del" onclick="widgetDel(${i})">✕</button></div>`).join("") + `</div>` : `<div class="help">Пусто — добавь что-нибудь ниже</div>`}
+    ${off.length ? `<h3>Добавить</h3><div class="wadd">` + off.map((k) => `<button class="card wa" onclick="widgetAdd('${k}')"><span class="wic">${WIDGETS[k].icon}</span><div class="grow"><b>${esc(WIDGETS[k].name)}</b><div class="small muted">${esc(WIDGETS[k].about)}</div></div><span class="plus">＋</span></button>`).join("") + `</div>` : ""}
+    <div class="row" style="margin-top:12px"><button class="btn ghost" style="flex:1" onclick="setWidgets(WIDGETS_DEFAULT.slice())">Как было</button><button class="btn" onclick="closeSheet()">Готово</button></div>`;
 }
 
 /* ---------- стипендия ---------- */
@@ -1015,13 +1228,16 @@ function openHours() {
       <input type="number" id="l${s.id}" value="${s.lab_hours ?? ""}" placeholder="ЛР/ПР" inputmode="numeric" style="flex:1"></div>`).join("")}
     <div class="row" style="margin-top:12px"><button class="btn" onclick="saveHours()">Сохранить</button></div>`);
 }
+/* Все поля читаем сразу и шлём одним запросом: после ответа окно перерисуется, и несохранённые поля сбросились бы. */
+function hoursChanged() {
+  return S.data.subjects.filter((s) => !s.practice && $("h" + s.id)).map((s) => ({ s, h: +val("h" + s.id) || null, l: +val("l" + s.id) || null }))
+    .filter(({ s, h, l }) => h !== (s.hours ?? null) || l !== (s.lab_hours ?? null))
+    .map(({ s, h, l }) => ({ id: s.id, hours: h, lab_hours: l }));
+}
 async function saveHours() {
-  const list = S.data.subjects.filter((s) => !s.practice);
-  for (const s of list) {
-    const h = +val("h" + s.id) || null, l = +val("l" + s.id) || null;
-    if (h !== (s.hours ?? null) || l !== (s.lab_hours ?? null)) await act("subject_set", { id: s.id, hours: h, lab_hours: l }, { quiet: true });
-  }
-  closeSheet(); toast("⏱ Часы сохранены");
+  const items = hoursChanged();
+  if (!items.length) { closeSheet(); return; }
+  await act("hours_many", { items }, { close: true });
 }
 function openBells() {
   openSheet(() => `<h2 style="margin:4px 0">🔔 Время пар</h2>
@@ -1142,7 +1358,7 @@ function moreTab(d) {
     <div class="field"><span>Шкала</span>${seg([[10, "10-балльная"], [5, "5-балльная"]], st.scale, "act('settings',{scale:$})")}</div>
     <div class="list"><div class="item"><span class="grow">Сдано от</span><span class="stepper"><button onclick="act('settings',{pass_mark:${Math.max(1, st.pass_mark - 1)}},{quiet:true})">−</button><b>${st.pass_mark}</b><button onclick="act('settings',{pass_mark:${Math.min(st.scale, st.pass_mark + 1)}},{quiet:true})">+</button></span></div></div>
     <div class="section">Оформление</div>
-    <div class="list">${row("🎨 Тема, цвет, фон и анимации", lookSummary(), "openLook()")}</div>
+    <div class="list">${row("🎨 Тема, цвет, фон и анимации", lookSummary(), "openLook()")}${row("🧩 Виджеты на главной", String(LOOK.widgets.length), "openWidgets()")}</div>
     ${IN_TG ? `<div class="section">Приложение на телефоне</div>
     <div class="list">${row("📲 На экран «Домой» — открывать без Telegram", null, "act('phone_link')")}</div>` : ""}
     <div class="list">${row("🎓 Стипендия", d.stipend && d.stipend.base ? num(d.stipend.base) + " руб" : "настроить", "openStipend()")}</div>
@@ -1273,10 +1489,8 @@ function renderOnboarding() {
 }
 function onbGo(i) { S.onb.step = ONB_STEPS[i]; haptic("light"); renderOnboarding(); window.scrollTo({ top: 0 }); }
 async function onbHours() {
-  for (const s of S.data.subjects.filter((x) => !x.practice)) {
-    const h = +val("h" + s.id) || null, l = +val("l" + s.id) || null;
-    if (h !== (s.hours ?? null) || l !== (s.lab_hours ?? null)) if (!(await act("subject_set", { id: s.id, hours: h, lab_hours: l }, { quiet: true }))) return;
-  }
+  const items = hoursChanged();
+  if (items.length && !(await act("hours_many", { items }, { quiet: true }))) return;
   onbGo(4);
 }
 async function onbSchedule() {
@@ -1329,7 +1543,7 @@ function setLook(key, value) {
   if (S.sheet === lookSheet) drawSheet();
 }
 function resetLook() {
-  LOOK = lookDefaults();
+  LOOK = Object.assign(lookDefaults(), { widgets: LOOK.widgets });
   applyLook(true); haptic("light"); saveLook();
   if (S.sheet === lookSheet) drawSheet();
 }

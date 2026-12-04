@@ -234,6 +234,32 @@ async def op_subject_set(repo: Repo, user: User, r: Req, bot: Bot | None) -> str
     return "✅ Сохранил"
 
 
+@op("hours_many")
+async def op_hours_many(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
+    """Часы сразу для нескольких предметов — одним запросом (окно «Часы по учебному плану»)."""
+    items = r.body.get("items")
+    if not isinstance(items, list) or not items or len(items) > 100:
+        raise ApiError("Не хватает данных")
+    own = {s.id for s in await repo.list_subjects(user.id, user.semester_id)} if user.semester_id else set()
+    changes: list[tuple[int, dict[str, Any]]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            raise ApiError("Не хватает данных")
+        one = Req(item)
+        sid = one.int("id")
+        if sid not in own:
+            raise ApiError("Предмет не найден")
+        changes.append(
+            (
+                sid,
+                {"hours": one.opt_int("hours", 0, 999) or None, "lab_hours": one.opt_int("lab_hours", 0, 999) or None},
+            )
+        )
+    for sid, fields in changes:  # сначала проверили всё, потом записываем — не останется «половины»
+        await repo.update_subject(user, sid, **fields)
+    return f"⏱ Часы сохранены: {len(changes)}"
+
+
 @op("subject_delete")
 async def op_subject_delete(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
     subject = await _subject(repo, user, r.int("id"))

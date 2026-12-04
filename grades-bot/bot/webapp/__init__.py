@@ -263,6 +263,10 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
             "holidays": fmt_range(semester.holidays_start, semester.holidays_end)
             if semester and semester.holidays_start
             else None,
+            # для виджета «Сколько осталось»
+            "session_start": semester.session_start if semester else None,
+            "session_end": semester.session_end if semester else None,
+            "holidays_start": semester.holidays_start if semester else None,
             "study_start": table.start.strftime("%d.%m.%Y") if table is not None else None,
             "complete": bool(views) and ov.session_complete,
         },
