@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 import warnings
@@ -33,6 +34,8 @@ def find_url(line: str) -> str | None:
 
 
 RESTART_DELAYS = (3, 10, 30, 60, 120)
+ROTATE_EVERY = 25 * 60  # сервер рвёт бесплатный туннель через 30 мин — меняем заранее, без перерыва
+OVERLAP = 90  # сколько ещё держать старый туннель после переключения кнопок
 
 
 def _quiet_import():
@@ -212,6 +215,25 @@ async def _session(port: int, on_url: Callable[[str], Awaitable[None]], host: st
     return got
 
 
+async def _guarded(port: int, on_url, host: str, ssh_port: int, mode: str) -> bool:
+    try:
+        return await _session(port, on_url, host, ssh_port, mode)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001 — сеть, отказ сервера: переподключимся
+        log.warning("Туннель localhost.run: %s: %s", type(exc).__name__, exc)
+        return False
+
+
+async def _retire(task: asyncio.Task, after: float) -> None:
+    """Старый туннель держим ещё немного: кто уже открыл приложение, успеет догрузить."""
+    await asyncio.sleep(after)
+    task.cancel()
+    with contextlib.suppress(BaseException):
+        await task
+    log.info("Старый туннель закрыт")
+
+
 async def run_lhr_tunnel(
     port: int,
     on_url: Callable[[str], Awaitable[None]],
@@ -219,26 +241,60 @@ async def run_lhr_tunnel(
     ssh_port: int = SSH_PORT,
     delays: Sequence[float] = RESTART_DELAYS,
     max_runs: int | None = None,
+    rotate_every: float | None = None,
 ) -> None:
-    """Держать туннель; при каждом новом адресе — on_url(адрес). Обрывы — переподключение."""
+    """Держать туннель; при каждом новом адресе — on_url(адрес).
+
+    localhost.run бесплатно держит туннель 30 минут и рвёт его. Поэтому каждые ROTATE_EVERY бот
+    сам заранее открывает новый туннель, переключает на него кнопки и только потом закрывает старый —
+    приложение открывается без перерыва. Обрыв или ошибка — переподключение.
+    """
+    rotate = ROTATE_EVERY if rotate_every is None else rotate_every
     # Пока адреса нет — подробности SSH в логе: видно, на каком шаге встал сервер.
     logging.getLogger("asyncssh").setLevel(logging.INFO)
     runs = failures = 0
     mode = MODES[0]
-    while max_runs is None or runs < max_runs:
-        runs += 1
-        got = False
-        try:
-            got = await _session(port, on_url, host, ssh_port, mode)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001 — сеть, отказ сервера: переподключимся
-            log.warning("Туннель localhost.run: %s: %s", type(exc).__name__, exc)
-        if max_runs is not None and runs >= max_runs:
-            break
-        if not got:
-            mode = MODES[(MODES.index(mode) + 1) % len(MODES)]  # не вышло — другой вид сессии
-        failures = 0 if got else failures + 1
-        delay = delays[min(max(failures - 1, 0), len(delays) - 1)]
-        log.warning("Туннель Mini App отключился — переподключаюсь через %s с", delay)
-        await asyncio.sleep(delay)
+    current: asyncio.Task | None = None
+    retiring: set[asyncio.Task] = set()
+    try:
+        while max_runs is None or runs < max_runs:
+            runs += 1
+            ready = asyncio.Event()
+
+            async def announce(url: str, ready: asyncio.Event = ready) -> None:
+                ready.set()
+                await on_url(url)
+
+            task = asyncio.create_task(_guarded(port, announce, host, ssh_port, mode))
+            waiter = asyncio.create_task(ready.wait())
+            await asyncio.wait({task, waiter}, return_when=asyncio.FIRST_COMPLETED)
+            waiter.cancel()
+            if ready.is_set():
+                failures = 0
+                if current is not None and not current.done():
+                    retire = asyncio.create_task(_retire(current, OVERLAP))
+                    retiring.add(retire)
+                    retire.add_done_callback(retiring.discard)
+                current = task
+                done, _ = await asyncio.wait({task}, timeout=rotate)
+                if not done and (max_runs is None or runs < max_runs):
+                    log.info("🔄 Плановая смена туннеля (localhost.run всё равно оборвёт его через 30 мин)")
+                    continue
+                if not done:
+                    break
+                current = None
+                delay = delays[0]
+            else:
+                with contextlib.suppress(BaseException):
+                    await task
+                mode = MODES[(MODES.index(mode) + 1) % len(MODES)]  # не вышло — другой вид сессии
+                failures += 1
+                delay = delays[min(failures - 1, len(delays) - 1)]
+            if max_runs is not None and runs >= max_runs:
+                break
+            log.warning("Туннель Mini App отключился — переподключаюсь через %s с", delay)
+            await asyncio.sleep(delay)
+    finally:
+        for t in [current, *retiring]:
+            if t is not None:
+                t.cancel()

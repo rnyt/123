@@ -166,3 +166,36 @@ async def test_no_address_means_reconnect(monkeypatch) -> None:
         )
     finally:
         server.close()
+
+
+async def test_tunnel_is_renewed_before_server_drops_it(monkeypatch) -> None:
+    monkeypatch.setattr(lhr, "OVERLAP", 0.3)
+    monkeypatch.setattr(lhr, "REMOTE_PORT", free_port())
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    sessions = 0
+
+    async def numbered(process) -> None:
+        nonlocal sessions
+        sessions += 1
+        process.stdout.write(f"t{sessions}.lhr.life tunneled with tls termination, https://t{sessions}.lhr.life\r\n")
+        try:
+            await asyncio.sleep(3600)
+        finally:
+            process.close()
+
+    server = await asyncssh.create_server(
+        FakeLocalhostRun, "127.0.0.1", 0, server_host_keys=[key], process_factory=numbered
+    )
+    port = server.sockets[0].getsockname()[1]
+    urls: list[str] = []
+
+    async def on_url(url: str) -> None:
+        urls.append(url)
+
+    try:
+        await asyncio.wait_for(
+            lhr.run_lhr_tunnel(8080, on_url, host="127.0.0.1", ssh_port=port, max_runs=3, rotate_every=0.5), 20
+        )
+    finally:
+        server.close()
+    assert urls == ["https://t1.lhr.life", "https://t2.lhr.life", "https://t3.lhr.life"]
