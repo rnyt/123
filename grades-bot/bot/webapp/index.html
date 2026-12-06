@@ -442,7 +442,6 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .chk svg { width: 17px; height: 17px; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 22; stroke-dashoffset: 22; }
 .chk.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 6px 14px -6px var(--accent); }
 .chk.on svg { stroke-dashoffset: 0; }
-.chk.pass { background: linear-gradient(135deg, #22c55e, #10b981); box-shadow: 0 6px 14px -6px #22c55e; }
 .chk.just { animation: chkPop .5s var(--spring); }
 .chk.just svg { animation: chkDraw .4s .1s ease both; }
 .chk:active { transform: scale(.85); }
@@ -465,11 +464,11 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .trk-bar i, .trk-bar em { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .7s var(--ease); }
 .trk-bar em { background: linear-gradient(90deg, #22c55e, #4ade80); }
 .trk-bar.big { height: 9px; margin: 2px 0 10px; }
-.trk-row { display: flex; align-items: center; gap: 11px; padding: 9px 0; border-bottom: 1px solid var(--sep); }
+.trk-row { cursor: pointer; display: flex; align-items: center; gap: 11px; padding: 9px 0; border-bottom: 1px solid var(--sep); }
 .trk-row:last-child { border-bottom: 0; }
 .trk-row .grow { flex: 1; min-width: 0; }
 .trk-row .grow b { font-weight: 650; transition: opacity .3s; } .trk-row .grow small { display: block; color: var(--hint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trk-row.passed .grow b { opacity: .55; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--hint) 60%, transparent); }
+.trk-row.done .grow b { opacity: .55; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--hint) 60%, transparent); }
 .tag { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 10px; color: var(--hint); background: color-mix(in srgb, var(--hint) 12%, transparent); flex: none; }
 .tag.ok { color: #16a34a; background: color-mix(in srgb, #22c55e 16%, transparent); }
 .tag.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
@@ -481,14 +480,13 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .trk-dots { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
 .trk-dots .dot { width: 30px; height: 30px; border-radius: 10px; font-size: 12px; font-weight: 800; color: var(--hint); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hint) 40%, transparent); transition: background .25s, color .25s, transform .2s var(--spring); }
 .trk-dots .dot.on { color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 5px 12px -6px var(--accent); }
-.trk-dots .dot.pass { color: #fff; background: linear-gradient(135deg, #22c55e, #10b981); box-shadow: none; }
 .trk-dots .dot.bad { color: var(--bad); box-shadow: inset 0 0 0 1.5px var(--bad); }
 .trk-dots .dot.just { animation: chkPop .5s var(--spring); }
 .trk-dots .dot:active { transform: scale(.85); }
 .trk-legend { display: flex; gap: 14px; margin-top: 8px; font-size: 11.5px; color: var(--hint); }
 .trk-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 4px; margin-right: 5px; vertical-align: -1px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hint) 50%, transparent); }
 .trk-legend i.bad { box-shadow: inset 0 0 0 1.5px var(--bad); }
-.trk-legend i.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: none; } .trk-legend i.pass { background: #22c55e; box-shadow: none; }
+.trk-legend i.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: none; }
 /* конфетти */
 .confetti { position: fixed; z-index: 50; top: 0; left: 0; width: 9px; height: 14px; border-radius: 2px; pointer-events: none; will-change: transform, opacity; }
 /* иконки */
@@ -1957,7 +1955,7 @@ function trkRing(part, total, label, col) {
     <div><b>${part}<small>/${total}</small></b><span>${label}</span></div></div>`;
 }
 function trkChk(w) {
-  const cls = w.passed ? "on pass" : w.done ? "on" : "";
+  const cls = w.done ? "on" : "";
   return `<button class="chk ${cls} ${S.trkJust === w.id ? "just" : ""}" onclick="event.stopPropagation();trkToggle(${w.id})" aria-label="Сделал">${CHECK_SVG}</button>`;
 }
 async function trkToggle(wid) {
@@ -1988,15 +1986,8 @@ async function trkSet(s, w, done) {
   setTimeout(() => { S.trkJust = null; }, 600);
   render(); if (S.sheet) drawSheet();
 }
-async function trkPass(wid) {
-  S.trkJust = wid;
-  if (await act("work_status", { wid, status: "passed" }, { quiet: true })) { toast("✅ Зачтено! Оценку можно поставить в предмете"); confetti(20); }
-  setTimeout(() => { S.trkJust = null; }, 600);
-}
-const TRK_FILTERS = [["all", "Все"], ["todo", "Сделать"], ["made", "Сдать"], ["passed", "Сданы"]];
-function trkFilter(w, f) {
-  return f === "todo" ? !w.done : f === "made" ? w.done && !w.passed : f === "passed" ? w.passed : true;
-}
+const TRK_FILTERS = [["all", "Все"], ["todo", "Не сделаны"], ["made", "Сделаны"]];
+function trkFilter(w, f) { return f === "todo" ? !w.done : f === "made" ? w.done : true; }
 function trackerSheet() {
   const d = S.data, c = worksCount(d), f = S.trkF || "all";
   const head = `<h2 style="margin:4px 0 12px">📋 Трекер работ</h2>`;
@@ -2011,17 +2002,16 @@ function trackerSheet() {
     return `<div class="card trk-subj"><button class="trk-sh" onclick="openSubject(${s.id})"><span class="ico">${esc(s.icon)}</span><b class="grow">${esc(s.short || s.name)}</b>
         <span class="trk-n ${made === n ? "full" : ""}">${made}/${n}</span></button>
       <div class="trk-bar"><i style="width:${Math.round((made / n) * 100)}%"></i></div>
-      ${list.map((w) => `<div class="trk-row ${w.done ? "done" : ""} ${w.passed ? "passed" : ""}">${trkChk(w)}
-        <span class="grow"><b>${wName(w)}</b>${w.title ? `<small>${esc(w.title)}</small>` : ""}</span>
-        ${w.passed ? `<span class="tag ok">✅ Сдана${w.grade != null ? " · " + w.grade : ""}</span>` : w.failed ? `<button class="tag bad" onclick="trkPass(${w.id})">❌ Пересдать</button>` : w.done ? `<button class="tag go" onclick="trkPass(${w.id})">Сдал?</button>` : `<span class="tag">не сделана</span>`}</div>`).join("")}
+      ${list.map((w) => `<div class="trk-row ${w.done ? "done" : ""}" onclick="trkToggle(${w.id})">${trkChk(w)}
+        <span class="grow"><b>${wName(w)}</b>${w.title ? `<small>${esc(w.title)}</small>` : ""}</span></div>`).join("")}
     </div>`;
   }).join("");
-  const left = c.total - c.made, toPass = c.made - c.passed;
-  return head + `<div class="card trk-top">${trkRing(c.made, c.total, "сделано", "var(--accent)")}${trkRing(c.passed, c.total, "сдано", "var(--good, #22c55e)")}
-      <div class="trk-sum">${left ? `<div>⏳ Не сделано: <b>${left}</b></div>` : `<div>🏆 Всё сделано!</div>`}${toPass ? `<div>📝 Осталось сдать: <b>${toPass}</b></div>` : ""}</div></div>
+  const left = c.total - c.made;
+  return head + `<div class="card trk-top">${trkRing(c.made, c.total, "сделано", "var(--accent)")}
+      <div class="trk-sum">${left ? `<div>⏳ Осталось сделать: <b>${left}</b></div>` : `<div>🏆 Всё сделано!</div>`}</div></div>
     ${seg(TRK_FILTERS, f, "S.trkF=$;drawSheet()")}
     ${body || `<div class="card empty"><div>${f === "todo" ? "🎉" : "🗂"}</div>${f === "todo" ? "Всё сделано!" : "Здесь пока пусто"}</div>`}
-    <div class="help">Кружок — «сделал». «Сдал?» — отметить, что работу зачли. Оценку за работу ставь в карточке предмета.</div>
+    <div class="help">Нажми на работу — отметится «сделал». Ещё раз — снимется.</div>
     <div class="row" style="margin-top:12px"><button class="btn" onclick="closeSheet()">Готово</button></div>`;
 }
 function openTracker() { openSheet(trackerSheet); }
@@ -2030,10 +2020,10 @@ function trackerWidget(d) {
   if (!c.total) return `<div class="card"><div class="w-h">📋 Трекер работ</div><div class="muted">Добавь ЛР и ПР в предметах — и отмечай здесь, что сделал.</div></div>`;
   const p = Math.round((c.made / c.total) * 100);
   const rows = worksAll(d).map(([s, list]) => `<div class="trk-w"><button class="trk-wn" onclick="openSubject(${s.id})">${esc(s.short || s.name)}</button>
-      <div class="trk-dots">${list.map((w) => `<button class="dot ${w.passed ? "pass" : w.failed ? "bad" : w.done ? "on" : ""} ${S.trkJust === w.id ? "just" : ""}" onclick="trkToggle(${w.id})" title="${wName(w)}">${w.num}</button>`).join("")}</div></div>`).join("");
+      <div class="trk-dots">${list.map((w) => `<button class="dot ${w.done ? "on" : ""} ${S.trkJust === w.id ? "just" : ""}" onclick="trkToggle(${w.id})" title="${wName(w)}">${w.num}</button>`).join("")}</div></div>`).join("");
   return `<div class="card trk-card"><button class="w-h trk-wh" onclick="openTracker()">📋 Трекер работ <span class="trk-n ${c.made === c.total ? "full" : ""}">${c.made}/${c.total}</span><span class="grow"></span><span class="open">Открыть ›</span></button>
-    <div class="trk-bar big"><i style="width:${p}%"></i><em style="width:${Math.round((c.passed / c.total) * 100)}%"></em></div>
-    ${rows}<div class="trk-legend"><span><i class="on"></i>сделал</span><span><i class="pass"></i>сдал</span><span><i></i>не сделал</span>${d.subjects.some((s) => s.work_list.some((w) => w.failed)) ? `<span><i class="bad"></i>не зачли</span>` : ""}</div></div>`;
+    <div class="trk-bar big"><i style="width:${p}%"></i></div>
+    ${rows}<div class="trk-legend"><span><i class="on"></i>сделал</span><span><i></i>не сделал</span></div></div>`;
 }
 
 /* ---------- живые обои ---------- */
