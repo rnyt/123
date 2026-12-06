@@ -99,10 +99,19 @@ def split_elective(name: str) -> str | None:
     return title[:1].upper() + title[1:MAX_TITLE]
 
 
+# «ТОЭ(1)», «Эл. приборы (2)», «Англ (1 подгр.)», «Англ 2п» — пара только у подгруппы (как на сайте колледжа).
+_SUBGROUP_ONLY = re.compile(
+    r"\s*(?:[(\[]\s*([12])\s*(?:п|пг|подгр\w*)?\.?\s*[)\]]|\s([12])\s*(?:п|пг|подгр\w*)\.?)\s*$", re.I
+)
+
+
 def split_kind(name: str) -> tuple[str, str, int]:
-    """«Физика лр2» → («Физика», "lab", 2)."""
+    """«Физика лр2» → («Физика», "lab", 2); «ТОЭ(1)» → («ТОЭ», "", 1)."""
     m = _KIND.search(name)
     if not m or not name[: m.start()].strip():
+        g = _SUBGROUP_ONLY.search(name)
+        if g and name[: g.start()].strip():
+            return name[: g.start()].strip(), "", int(g.group(1) or g.group(2))
         return name, "", 0
     kind = LAB if m.group(1).lower().startswith("л") else PRAC
     return name[: m.start()].strip(), kind, int(m.group(2) or 0)
@@ -187,7 +196,7 @@ def parse_day(text: str, subjects: Sequence[Subject], allow_parity: bool = True)
                 result.kinds[(pair, EVERY, sid)] = (kind, subgroup)
                 result.entries.append((pair, EVERY, sid))
                 continue
-            if kind:
+            if kind or subgroup:
                 result.kinds[key] = (kind, subgroup)
             clash = any(p == pair for p, _ in taken) if parity == EVERY else (pair, EVERY) in taken
             if key in taken or clash:

@@ -654,3 +654,46 @@ async def test_migration_fixes_old_subgroup_pairs(tmp_path) -> None:
         async with db.execute("SELECT weekday, parity FROM lessons ORDER BY weekday, parity") as cur:
             rows = [tuple(r) for r in await cur.fetchall()]
     assert rows == [(0, 0), (0, 0), (1, 1), (1, 2)]
+
+
+async def test_site_subgroups_in_parentheses(env) -> None:
+    """Как на сайте колледжа: «ТОЭ(1)/Эл.приборы(2)» — у 1-й подгруппы ТОЭ, у 2-й приборы, каждую неделю."""
+    from datetime import timedelta
+
+    from bot.schedule import EVERY, parse_day, split_kind
+    from bot.source.grid import clean_name, subgroup_halves
+    from tests.conftest import onboard
+
+    assert split_kind("ТОЭ(1)") == ("ТОЭ", "", 1)
+    assert split_kind("Эл. приборы (2 подгр.)") == ("Эл. приборы", "", 2)
+    assert split_kind("Англ 2п") == ("Англ", "", 2)
+    assert split_kind("Физика (лаб)") == ("Физика", "lab", 0)
+    assert subgroup_halves("ТОЭ(1)/Эл.приборы(2)") == ["ТОЭ(1)", "Эл.приборы(2)"]
+    assert subgroup_halves("Физика/Химия") is None and clean_name("ТОЭ(1)") == "ТОЭ(1)"
+
+    await onboard(env.client, no_okr=("Высшая", "Физика", "Программирование", "Английский"))
+    user = await env.repo.get_user(777)
+    subjects = await env.repo.list_subjects(user.id, user.semester_id)
+    sid = {s.name: s.id for s in subjects}
+    parsed = parse_day("Физика(1)/Программирование(2), Матан", subjects)
+    assert not parsed.problems
+    assert sorted(parsed.entries) == sorted(
+        [(1, EVERY, sid["Физика"]), (1, EVERY, sid["Программирование"]), (2, EVERY, sid["Высшая математика"])]
+    )
+    await env.repo.set_lessons(user, {0: parsed.entries}, {0: parsed.kinds})
+    for sub, mine in ((1, "Физика"), (2, "Программирование")):
+        user = await env.repo.update_user(777, subgroup=sub)
+        table = await env.repo.timetable(user)
+        monday = table.start + timedelta(days=(7 - table.start.weekday()) % 7)
+        for week in range(2):
+            assert [s.subject_id for s in table.day(monday + timedelta(weeks=week))] == [
+                sid[mine],
+                sid["Высшая математика"],
+            ]
+    # текст для правки: подгруппы сохраняются
+    from bot.webapp import build_state
+
+    state = await build_state(env.repo, user)
+    text = state["plan"]["days"][0]["text"]
+    assert text == "1. Физика(1)/Программирование(2), 2. Высшая математика"
+    assert sorted(parse_day(text.replace("1. ", "").replace("2. ", ""), subjects).entries) == sorted(parsed.entries)

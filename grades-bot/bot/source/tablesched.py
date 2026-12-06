@@ -9,7 +9,21 @@ from __future__ import annotations
 
 import re
 
-from bot.source.grid import EVEN, EVERY, GROUP, ODD, ROOM, ROOM_TAIL, Item, Week, _fix_spacing, clean_name, is_teacher
+from bot.source.grid import (
+    EVEN,
+    EVERY,
+    GROUP,
+    ODD,
+    ROOM,
+    ROOM_TAIL,
+    Item,
+    Week,
+    _fix_spacing,
+    clean_name,
+    has_subgroup,
+    is_teacher,
+    subgroup_halves,
+)
 from bot.source.tables import Cell, Grid
 
 DAYS = (
@@ -65,6 +79,10 @@ def _subjects(text: str) -> tuple[list[str], bool]:
         stripped = _INLINE_TEACHER.sub("", line).strip()
         if stripped != line:
             teacher = True
+        halves = subgroup_halves(stripped)
+        if halves:
+            names += halves
+            continue
         name = clean_name(stripped)
         if name:
             names.append(name)
@@ -115,7 +133,7 @@ def _week(grid: Grid, r0: int, c0: int, name: str) -> Week | None:
         items: list[tuple[int, str]] = []
         if len(cells) == 1:
             names, teacher = _subjects(cells[0].text)
-            if len(names) >= 2 and not teacher:
+            if len(names) >= 2 and (not teacher or (has_subgroup(names[0]) and has_subgroup(names[1]))):
                 items = [(ODD, names[0]), (EVEN, names[1])]
             elif names:
                 items = [(EVERY, names[0])]

@@ -59,7 +59,7 @@ FORMAT_HELP = [
 def kind_tag(kind: str, subgroup: int = 0) -> str:
     """« 🔬 ЛР (2 подгр.)» — для лабораторных и практических."""
     if not kind:
-        return ""
+        return f" ({subgroup} подгр.)" if subgroup else ""
     tag = f" {KIND_ICON[kind]} {KIND_LABEL[kind]}"
     return tag + (f" ({subgroup} подгр.)" if subgroup else "")
 
@@ -150,7 +150,13 @@ def week_lines(table: Timetable, subjects: Sequence[Subject]) -> list[str]:
             continue
         pairs: dict[int, dict[int, str]] = {}
         for x in items:
-            suffix = f" {KIND_LABEL[x.kind].lower()}{x.subgroup or ''}" if x.kind else ""
+            suffix = (
+                f" {KIND_LABEL[x.kind].lower()}{x.subgroup or ''}"
+                if x.kind
+                else f"({x.subgroup})"
+                if x.subgroup
+                else ""
+            )
             label = f"ф {x.title}" if x.subject_id is None else names.get(x.subject_id, "?")
             by = pairs.setdefault(x.pair, {})
             # две пары в одной ячейке каждую неделю — у разных подгрупп

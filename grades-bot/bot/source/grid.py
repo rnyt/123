@@ -88,6 +88,23 @@ def is_teacher(text: str) -> bool:
     return bool(TEACHER.match(text)) or ("." in text and bool(_COMPACT_TEACHER.match(text.replace(" ", ""))))
 
 
+_SUB_MARK = re.compile(r"\(\s*[12]\s*(?:п\w*\.?)?\s*\)")
+
+
+def has_subgroup(name: str) -> bool:
+    """«ТОЭ(1)» — пара только у 1-й подгруппы."""
+    return bool(_SUB_MARK.search(name))
+
+
+def subgroup_halves(text: str) -> list[str] | None:
+    """«ТОЭ(1)/Эл.приборы(2)» — у 1-й подгруппы ТОЭ, у 2-й приборы → ["ТОЭ(1)", "Эл.приборы(2)"]."""
+    if "/" not in text or not _SUB_MARK.search(text):
+        return None
+    parts = [clean_name(p) for p in text.split("/")]
+    parts = [p for p in parts if p]
+    return parts[:2] if len(parts) >= 2 else None
+
+
 def clean_name(text: str) -> str:
     text = ROOM_TAIL.sub("", text)
     text = HOURS.sub("", text).strip(" .,;")
@@ -198,6 +215,10 @@ def _cell(cell: list[Chunk], top_y: float, step: float) -> list[tuple[int, str]]
             subjects[-1].text += " " + text  # тот же ряд
             continue
         subjects.append(Chunk(c.x, c.y, c.size, text))
+    for s in subjects:
+        halves = subgroup_halves(s.text)
+        if halves:  # подгруппы в одной строке — а не числитель/знаменатель
+            return [(ODD, halves[0]), (EVEN, halves[1])]
     names = [clean_name(s.text) for s in subjects]
     names = [n for n in names if n]
     if not names:
