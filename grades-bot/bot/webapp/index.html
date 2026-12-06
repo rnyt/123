@@ -457,6 +457,10 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .bgen-h { display: flex; width: 100%; align-items: center; text-align: left; }
 .bgen .field { margin-top: 10px; }
 .bgen .btn { width: 100%; margin-top: 12px; }
+.bgen .bstep { padding: 10px 0; border-bottom: 1px solid var(--sep); }
+.bstep .stepper input { width: 52px; text-align: center; font-weight: 800; font-size: 16px; padding: 6px 2px; -moz-appearance: textfield; }
+.bstep .stepper input::-webkit-inner-spin-button, .bstep .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.bunit { width: 30px; font-size: 12px; color: var(--hint); text-align: right; }
 .bh .grow, .bgen-h .grow { flex: 1; }
 .bgen-h .muted { font-size: 13px; color: var(--accent); font-weight: 600; }
 .bgen input[type=time] { width: 100%; font-size: 17px; font-weight: 700; padding: 10px; text-align: center; }
@@ -1514,7 +1518,11 @@ function tstr(n) { n = ((n % 1440) + 1440) % 1440; return String(Math.floor(n / 
 function openBells() {
   S.bells = (S.data.plan.bell_list || []).map((b) => ({ ...b }));
   const first = S.bells[0], inner = first && first.x ? mins(first.y) - mins(first.x) : 0;
-  S.bg = { start: first ? first.a : "08:30", len: 45, inner, gap: 10, after: 2, big: 30, n: Math.max(4, S.bells.length) };
+  // Настройки быстрого заполнения — из уже сохранённых звонков: длина урока, перемены, большая перемена.
+  const gaps = S.bells.slice(1).map((b, i) => mins(b.a) - mins(S.bells[i].b)).filter((g) => g >= 0);
+  const small = gaps.length ? Math.min(...gaps) : 10, big = gaps.length ? Math.max(...gaps) : 30;
+  const len = first ? (first.x ? mins(first.x) - mins(first.a) : Math.round((mins(first.b) - mins(first.a)) / 2)) : 45;
+  S.bg = { start: first ? first.a : "08:30", len: len > 0 ? len : 45, inner, gap: small, after: big > small ? gaps.indexOf(big) + 1 : 0, big: big > small ? big : 30, n: Math.max(4, Math.min(8, S.bells.length)) };
   S.bgOpen = false;
   openSheet(bellsSheet);
 }
@@ -1548,11 +1556,11 @@ function bellsSheet() {
   const gen = `<div class="card bgen">
       <button class="bgen-h" onclick="S.bgOpen=!S.bgOpen;drawSheet()"><b>⚡ Заполнить быстро</b><span class="grow"></span><span class="muted">${S.bgOpen ? "скрыть" : "открыть"}</span></button>
       ${S.bgOpen ? `<div class="field"><span>Начало 1-й пары</span><input type="time" value="${esc(g.start)}" onchange="S.bg.start=this.value"></div>
-      <div class="field"><span>Урок (полпары)</span>${seg([[40, "40 мин"], [45, "45 мин"]], g.len, "S.bg.len=$;drawSheet()")}</div>
-      <div class="field"><span>Перемена внутри пары</span>${seg([[0, "Нет"], [5, "5 мин"], [10, "10 мин"]], g.inner, "S.bg.inner=$;drawSheet()")}</div>
-      <div class="field"><span>Перемена между парами</span>${seg([[5, "5"], [10, "10"], [15, "15"], [20, "20"]], g.gap, "S.bg.gap=$;drawSheet()")}</div>
-      <div class="field"><span>Большая перемена</span>${seg([[0, "Нет"], [1, "после 1"], [2, "после 2"], [3, "после 3"]], g.after, "S.bg.after=$;drawSheet()")}</div>
-      ${g.after ? `<div class="field"><span>Большая — минут</span>${seg([[20, "20"], [30, "30"], [40, "40"], [50, "50"]], g.big, "S.bg.big=$;drawSheet()")}</div>` : ""}
+      ${bgStep("len", "Урок (полпары)", 20, 90)}
+      ${bgStep("inner", "Перемена внутри пары", 0, 30, "нет")}
+      ${bgStep("gap", "Перемена между парами", 0, 60)}
+      <div class="field"><span>Большая перемена после пары</span>${seg([[0, "Нет"], [1, "1"], [2, "2"], [3, "3"], [4, "4"]], g.after, "S.bg.after=$;drawSheet()")}</div>
+      ${g.after ? bgStep("big", "Большая перемена", 5, 120) : ""}
       <div class="field"><span>Сколько пар</span>${seg([[4, "4"], [5, "5"], [6, "6"], [7, "7"], [8, "8"]], g.n, "S.bg.n=$;drawSheet()")}</div>
       <button class="btn" onclick="bellGen()">Заполнить</button>` : `<div class="small muted">Начало, длина урока и перемены — и все пары посчитаются сами. Потом можно поправить любую.</div>`}
     </div>`;
@@ -1564,6 +1572,15 @@ function bellsSheet() {
     <div class="row" style="margin-top:14px"><button class="btn ghost" style="flex:.7" onclick="confirmBox('Вернуть стандартное время пар?',()=>act('bells',{text:''},{close:true}))">Стандартное</button>
       <button class="btn" ${bad || !list.length ? "disabled" : ""} onclick="bellsSave()">Сохранить</button></div>`;
 }
+/* Число минут: −/+ по 5 или вписать своё. */
+function bgStep(key, title, lo, hi, zero) {
+  const v = S.bg[key];
+  return `<div class="item bstep"><span class="grow">${title}</span><span class="stepper">
+    <button onclick="bgSet('${key}',${v - 5},${lo},${hi})">−</button>
+    <input type="number" inputmode="numeric" value="${v}" min="${lo}" max="${hi}" onchange="bgSet('${key}',+this.value,${lo},${hi})">
+    <button onclick="bgSet('${key}',${v + 5},${lo},${hi})">+</button></span><span class="bunit">${zero && !v ? zero : "мин"}</span></div>`;
+}
+function bgSet(key, v, lo, hi) { if (!Number.isFinite(v)) return; S.bg[key] = Math.max(lo, Math.min(hi, Math.round(v))); haptic("light"); drawSheet(); }
 function bellSet(i, key, value) {
   const b = S.bells[i];
   if (!b || !/^\d{2}:\d{2}$/.test(value)) return;
