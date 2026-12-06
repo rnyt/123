@@ -34,7 +34,7 @@ from ..schedule import (
     WEEKDAYS,
     bells_to_text,
     has_day_prefix,
-    parse_bells,
+    parse_bell_list,
     parse_day,
     parse_hours,
     parse_week,
@@ -480,11 +480,11 @@ async def op_bells(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
     if not text:
         await repo.update_user(user.id, bells=None)
         return "🔔 Время пар — стандартное"
-    bells = parse_bells(text)
+    bells = parse_bell_list(text)
     if bells is None:
-        raise ApiError("Не понял время. Пример: 8:00-9:30, 9:40-11:10")
+        raise ApiError("Время пар идёт не по порядку или пара заканчивается раньше, чем начинается — проверь")
     await repo.update_user(user.id, bells=bells_to_text(bells))
-    return f"🔔 Сохранил время пар: {len(bells)}"
+    return f"🔔 Сохранил звонки — пар: {len(bells)}"
 
 
 @op("study_start")

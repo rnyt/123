@@ -176,6 +176,11 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
 
     week = []
     parity = None
+    from ..schedule import load_bell_list
+
+    brks = {  # перемена внутри пары: «09:15–09:20»
+        n: f"{b.brk[0]:%H:%M}–{b.brk[1]:%H:%M}" for n, b in enumerate(load_bell_list(user.bells), start=1) if b.brk
+    }
     if table is not None:
         monday, _ = week_of(today)
         for shift in range(14):
@@ -187,6 +192,7 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
                     {
                         "pair": s.pair,
                         "time": fmt_bell(table.bells, s.pair),
+                        "brk": brks.get(s.pair, ""),
                         "name": slot_name(names, s.subject_id, s.title) if s.subject_id or s.title else "Нет пары",
                         "elective": s.subject_id is None and bool(s.title),
                         "status": s.status,
@@ -291,7 +297,7 @@ def _goal(v) -> str | None:
 
 def _plan_info(table, views, user: User) -> dict[str, Any]:
     """Расписание для правки: текст по дням (его можно отправить обратно), время пар, недели."""
-    from ..schedule import EVERY, load_bells
+    from ..schedule import EVERY, load_bell_list
 
     names = {v.id: (v.short or display_name(v.name)) for v in views}
     days = []
@@ -314,11 +320,20 @@ def _plan_info(table, views, user: User) -> dict[str, Any]:
             text = by[EVERY] if EVERY in by else f"{by.get(ODD, '-')}/{by.get(EVEN, '-')}"
             parts.append(f"{pair}. {text}")
         days.append({"wd": wd, "name": WEEKDAYS[wd], "text": ", ".join(parts)})
-    bells = load_bells(user.bells)
+    bells = load_bell_list(user.bells)
     return {
         "has": bool(table and table.lessons),
         "days": days,
-        "bells": ", ".join(f"{a:%H:%M}-{b:%H:%M}" for a, b in bells),
+        "bells": ", ".join(b.text() for b in bells),
+        "bell_list": [
+            {
+                "a": f"{b.start:%H:%M}",
+                "b": f"{b.end:%H:%M}",
+                "x": f"{b.brk[0]:%H:%M}" if b.brk else None,
+                "y": f"{b.brk[1]:%H:%M}" if b.brk else None,
+            }
+            for b in bells
+        ],
         "custom_bells": bool(user.bells),
         "parity_used": bool(table and any(x.parity in (ODD, EVEN) for x in table.lessons)),
     }

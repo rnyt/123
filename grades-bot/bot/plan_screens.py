@@ -35,6 +35,7 @@ from .schedule import (
     WEEKDAYS,
     WEEKDAYS_ACC,
     WEEKDAYS_FULL,
+    Bell,
     Slot,
     Timetable,
     fmt_bell,
@@ -344,15 +345,19 @@ async def change_screen(repo: Repo, user: User, offset: int, notice: str | None 
     return Screen(with_notice(notice, lines), markup(rows))
 
 
-def bells_screen(user: User, bells: Sequence, notice: str | None = None) -> Screen:
+def bells_screen(user: User, bells: Sequence[Bell], notice: str | None = None) -> Screen:
     custom = bool(user.bells)
     lines = ["🔔 <b>Время пар</b>" + (" <i>(своё)</i>" if custom else " <i>(стандартное)</i>"), ""]
-    lines += [f"{n}. {fmt_bell(bells, n)}" for n in range(1, len(bells) + 1)]
+    for n, b in enumerate(bells, start=1):
+        brk = f"  <i>☕ {b.brk[0]:%H:%M}–{b.brk[1]:%H:%M}</i>" if b.brk else ""
+        lines.append(f"{n}. {b.start:%H:%M}–{b.end:%H:%M}{brk}")
     lines += [
         "",
         "Чтобы поменять — отправь время всех пар по порядку:",
-        "<code>8:00-9:30, 9:40-11:10, 11:40-13:10, 13:20-14:50</code>",
-        "Время нужно, чтобы понимать, прошла ли уже сегодняшняя пара.",
+        "<code>8:00-9:30, 9:40-11:10, 11:40-13:10</code>",
+        "Если внутри пары перемена — два часа через «/»:",
+        "<code>8:30-9:15/9:20-10:05, 10:15-11:00/11:05-11:50</code>",
+        "Удобнее всего — в приложении: «Расписание» → «🔔 Звонки».",
     ]
     rows: list[Row] = []
     if custom:

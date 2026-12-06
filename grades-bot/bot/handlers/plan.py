@@ -23,8 +23,8 @@ from ..schedule import (
     WEEKDAYS,
     bells_to_text,
     has_day_prefix,
-    load_bells,
-    parse_bells,
+    load_bell_list,
+    parse_bell_list,
     parse_day,
     parse_hours,
     parse_week,
@@ -275,22 +275,25 @@ async def plan_change_text(message: Message, ctx: Ctx) -> None:
 @router.callback_query(Plan.filter(F.a == "bells"))
 async def plan_bells(cq: CallbackQuery, ctx: Ctx) -> None:
     await ctx.mode(Sch.bells)
-    await ctx.show(cq, ps.bells_screen(ctx.user, load_bells(ctx.user.bells)))
+    await ctx.show(cq, ps.bells_screen(ctx.user, load_bell_list(ctx.user.bells)))
 
 
 @router.callback_query(Plan.filter(F.a == "bellsdef"))
 async def plan_bells_default(cq: CallbackQuery, ctx: Ctx) -> None:
     ctx.user = await ctx.repo.update_user(ctx.user.id, bells=None)
     await ctx.mode(Sch.bells)
-    await ctx.show(cq, ps.bells_screen(ctx.user, load_bells(None), "↩️ Вернул стандартное время."))
+    await ctx.show(cq, ps.bells_screen(ctx.user, load_bell_list(None), "↩️ Вернул стандартное время."))
 
 
 @router.message(Sch.bells, F.text)
 async def plan_bells_text(message: Message, ctx: Ctx) -> None:
-    bells = parse_bells(message.text or "")
+    bells = parse_bell_list(message.text or "")
     if bells is None:
-        notice = "⚠️ Не понял время. Пример: <code>8:00-9:30, 9:40-11:10</code> — пары по порядку, до 8 штук."
-        await ctx.show(message, ps.bells_screen(ctx.user, load_bells(ctx.user.bells), notice))
+        notice = (
+            "⚠️ Не понял время. Пример: <code>8:00-9:30, 9:40-11:10</code> — пары по порядку, до 8 штук; "
+            "с переменой внутри пары: <code>8:30-9:15/9:20-10:05</code>."
+        )
+        await ctx.show(message, ps.bells_screen(ctx.user, load_bell_list(ctx.user.bells), notice))
         return
     ctx.user = await ctx.repo.update_user(ctx.user.id, bells=bells_to_text(bells))
     await ctx.show(message, ps.bells_screen(ctx.user, bells, f"✅ Сохранил время {plural(len(bells), PAIR_FORMS)}."))

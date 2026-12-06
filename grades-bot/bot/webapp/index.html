@@ -437,6 +437,29 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 #photo { inset: -60px; background: var(--photo) center / cover no-repeat; filter: blur(30px) saturate(1.5); opacity: .62; }
 :root[data-theme="light"] #photo { opacity: .42; }
 :root[data-bg="photo"] #photo { display: block; }
+/* звонки */
+.bell { padding: 12px 14px; margin-top: 0; transition: box-shadow .25s; }
+.bell.err { box-shadow: inset 0 0 0 1.5px var(--bad); }
+.bh { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+.bn { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-size: 15px; background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 6px 14px -8px var(--accent); }
+.bh .dur { font-size: 12px; font-weight: 700; color: var(--hint); }
+.brow { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.brow .bl { width: 62px; font-size: 12px; color: var(--hint); flex: none; }
+.brow input[type=time] { flex: 1; min-width: 0; text-align: center; font-size: 17px; font-weight: 700; padding: 9px 6px; }
+.brow .dash { color: var(--hint); }
+.bin { margin: 4px 0 4px 70px; font-size: 12px; font-weight: 700; color: var(--accent); display: inline-block; padding: 4px 10px; border-radius: 10px; background: var(--soft); }
+.bell .bt { padding: 8px 0 0; border: 0; margin-top: 4px; }
+.berr { color: var(--bad); font-size: 12.5px; font-weight: 600; margin-top: 6px; }
+.bgap { display: flex; align-items: center; gap: 10px; margin: 8px 6px; font-size: 12px; color: var(--hint); font-weight: 600; }
+.bgap i { flex: 1; height: 1px; background: var(--sep); }
+.bgap.big { color: var(--mid); } .bgap.big i { background: color-mix(in srgb, var(--mid) 40%, transparent); }
+.bgen { margin-bottom: 12px; }
+.bgen-h { display: flex; width: 100%; align-items: center; text-align: left; }
+.bgen .field { margin-top: 10px; }
+.bgen .btn { width: 100%; margin-top: 12px; }
+.bh .grow, .bgen-h .grow { flex: 1; }
+.bgen-h .muted { font-size: 13px; color: var(--accent); font-weight: 600; }
+.bgen input[type=time] { width: 100%; font-size: 17px; font-weight: 700; padding: 10px; text-align: center; }
 /* трекер работ */
 .chk { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--hint) 45%, transparent); transition: background .25s, box-shadow .25s, transform .2s var(--spring); }
 .chk svg { width: 17px; height: 17px; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 22; stroke-dashoffset: 22; }
@@ -1042,7 +1065,10 @@ const WIDGETS = {
     }
     const s = cur || next, [a, b] = span(s.time);
     const after = slots[slots.indexOf(s) + 1];
-    const live = cur ? `<span class="live"><i></i>идёт · ещё ${inTime(b - now)}</span>` : `<span class="live soon">через ${inTime(a - now)}</span>`;
+    const [bx, by] = cur && cur.brk ? span(cur.brk) : [null, null];
+    const inBreak = bx != null && now >= bx && now < by;
+    const live = inBreak ? `<span class="live soon">☕ перемена · ещё ${inTime(by - now)}</span>`
+      : cur ? `<span class="live"><i></i>${bx != null ? (now < bx ? "1-й час" : "2-й час") + " · " : "идёт · "}ещё ${inTime((bx != null && now < bx ? bx : b) - now)}${bx != null && now < bx ? " до перемены" : ""}</span>` : `<span class="live soon">через ${inTime(a - now)}</span>`;
     const share = cur ? Math.round(((now - a) / Math.max(1, b - a)) * 100) : 0;
     return `<div class="card w-next ${cur ? "on" : ""}"><div class="w-h">⏰ ${cur ? "Сейчас" : "Следующая пара"} ${live}</div>
       <div class="w-row">${roomTile(s, true)}<div class="grow"><div class="w-name">${esc(s.name)}${s.status === "changed" ? '<span class="tag chg">замена</span>' : ""}</div>
@@ -1427,7 +1453,7 @@ function scheduleSettings(d) {
       ${siteRow(d)}
       ${row("✏️ Вся неделя текстом", null, "openWeekEdit()")}
       ${row("⏱ Часы предметов", null, "openHours()")}
-      ${row("🔔 Время пар", d.plan.custom_bells ? "своё" : "стандартное", "openBells()")}
+      ${row("🔔 Звонки", d.plan.custom_bells ? (d.plan.bell_list.some((b) => b.x) ? "с переменами" : "своё") : "стандартное", "openBells()")}
       ${row("📅 Начало занятий", esc(d.sem.study_start || "—"), "openStart()")}
     </div>
     <div class="field"><span>👥 Моя подгруппа на лабораторных</span>${seg([[0, "Не делимся"], [1, "1-я"], [2, "2-я"]], sub, "act('subgroup',{value:$})")}</div>`;
@@ -1483,11 +1509,107 @@ async function saveHours() {
   if (!items.length) { closeSheet(); return; }
   await act("hours_many", { items }, { close: true });
 }
+/* ---------- звонки: пары «от — до», перемена внутри пары ---------- */
+function tstr(n) { n = ((n % 1440) + 1440) % 1440; return String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0"); }
 function openBells() {
-  openSheet(() => `<h2 style="margin:4px 0">🔔 Время пар</h2>
-    <label class="field"><span>Пары по порядку через запятую</span><textarea id="bells" style="min-height:90px">${esc(S.data.plan.bells)}</textarea></label>
-    <div class="row"><button class="btn ghost" style="flex:.7" onclick="act('bells',{text:''},{close:true})">Стандартное</button><button class="btn" onclick="act('bells',{text:val('bells')},{close:true})">Сохранить</button></div>`);
+  S.bells = (S.data.plan.bell_list || []).map((b) => ({ ...b }));
+  const first = S.bells[0], inner = first && first.x ? mins(first.y) - mins(first.x) : 0;
+  S.bg = { start: first ? first.a : "08:30", len: 45, inner, gap: 10, after: 2, big: 30, n: Math.max(4, S.bells.length) };
+  S.bgOpen = false;
+  openSheet(bellsSheet);
 }
+function bellErrors(list) {
+  return list.map((b, i) => {
+    const a = mins(b.a), e = mins(b.b), x = mins(b.x), y = mins(b.y), prev = i ? mins(list[i - 1].b) : null;
+    if (a == null || e == null) return "Укажи время";
+    if (b.x != null && (x == null || y == null)) return "Укажи перемену";
+    if (b.x != null ? !(a < x && x <= y && y < e) : !(a < e)) return "Конец раньше начала";
+    if (prev != null && a < prev) return `Начинается раньше, чем кончилась ${i}-я пара`;
+    return "";
+  });
+}
+function bellInput(i, key, value) { return `<input type="time" value="${esc(value || "")}" onchange="bellSet(${i},'${key}',this.value)">`; }
+function bellsSheet() {
+  const list = S.bells, errs = bellErrors(list), bad = errs.some(Boolean), g = S.bg;
+  const cards = list.map((b, i) => {
+    const a = mins(b.a), e = mins(b.b), dur = a != null && e != null ? e - a : 0;
+    const gap = i ? a - mins(list[i - 1].b) : null;
+    const sep = i && gap != null && gap >= 0 ? `<div class="bgap ${gap >= 20 ? "big" : ""}"><i></i><span>${gap >= 20 ? "🍽 большая перемена" : "перемена"} · ${gap} мин</span><i></i></div>` : "";
+    const brk = b.x != null;
+    return sep + `<div class="card bell ${errs[i] ? "err" : ""}">
+      <div class="bh"><b class="bn">${i + 1}</b><span class="grow">пара</span><span class="dur">${dur > 0 ? dur + " мин" : ""}</span><button class="x mini" onclick="bellDel(${i})" aria-label="Убрать">✕</button></div>
+      <div class="brow"><span class="bl">${brk ? "1-й час" : "Время"}</span>${bellInput(i, "a", b.a)}<span class="dash">—</span>${bellInput(i, brk ? "x" : "b", brk ? b.x : b.b)}</div>
+      ${brk ? `<div class="bin">☕ перемена ${Math.max(0, mins(b.y) - mins(b.x))} мин</div>
+      <div class="brow"><span class="bl">2-й час</span>${bellInput(i, "y", b.y)}<span class="dash">—</span>${bellInput(i, "b", b.b)}</div>` : ""}
+      <div class="item bt"><span class="grow small">Перемена внутри пары</span>${toggle(brk, `bellBrk(${i})`)}</div>
+      ${errs[i] ? `<div class="berr">⚠️ ${esc(errs[i])}</div>` : ""}
+    </div>`;
+  }).join("");
+  const gen = `<div class="card bgen">
+      <button class="bgen-h" onclick="S.bgOpen=!S.bgOpen;drawSheet()"><b>⚡ Заполнить быстро</b><span class="grow"></span><span class="muted">${S.bgOpen ? "скрыть" : "открыть"}</span></button>
+      ${S.bgOpen ? `<div class="field"><span>Начало 1-й пары</span><input type="time" value="${esc(g.start)}" onchange="S.bg.start=this.value"></div>
+      <div class="field"><span>Урок (полпары)</span>${seg([[40, "40 мин"], [45, "45 мин"]], g.len, "S.bg.len=$;drawSheet()")}</div>
+      <div class="field"><span>Перемена внутри пары</span>${seg([[0, "Нет"], [5, "5 мин"], [10, "10 мин"]], g.inner, "S.bg.inner=$;drawSheet()")}</div>
+      <div class="field"><span>Перемена между парами</span>${seg([[5, "5"], [10, "10"], [15, "15"], [20, "20"]], g.gap, "S.bg.gap=$;drawSheet()")}</div>
+      <div class="field"><span>Большая перемена</span>${seg([[0, "Нет"], [1, "после 1"], [2, "после 2"], [3, "после 3"]], g.after, "S.bg.after=$;drawSheet()")}</div>
+      ${g.after ? `<div class="field"><span>Большая — минут</span>${seg([[20, "20"], [30, "30"], [40, "40"], [50, "50"]], g.big, "S.bg.big=$;drawSheet()")}</div>` : ""}
+      <div class="field"><span>Сколько пар</span>${seg([[4, "4"], [5, "5"], [6, "6"], [7, "7"], [8, "8"]], g.n, "S.bg.n=$;drawSheet()")}</div>
+      <button class="btn" onclick="bellGen()">Заполнить</button>` : `<div class="small muted">Начало, длина урока и перемены — и все пары посчитаются сами. Потом можно поправить любую.</div>`}
+    </div>`;
+  return `<h2 style="margin:4px 0 6px">🔔 Звонки</h2>
+    <div class="help" style="margin:0 0 10px">Время каждой пары «от — до». Если пара — это два урока с переменой между ними, включи «Перемена внутри пары».</div>
+    ${gen}
+    ${cards || `<div class="card empty"><div>🔔</div>Пар пока нет</div>`}
+    ${list.length < 8 ? `<button class="pill ghost" style="width:100%;margin-top:10px" onclick="bellAdd()">＋ Добавить пару</button>` : ""}
+    <div class="row" style="margin-top:14px"><button class="btn ghost" style="flex:.7" onclick="confirmBox('Вернуть стандартное время пар?',()=>act('bells',{text:''},{close:true}))">Стандартное</button>
+      <button class="btn" ${bad || !list.length ? "disabled" : ""} onclick="bellsSave()">Сохранить</button></div>`;
+}
+function bellSet(i, key, value) {
+  const b = S.bells[i];
+  if (!b || !/^\d{2}:\d{2}$/.test(value)) return;
+  if (key === "a" && mins(b.a) != null) {  // сдвинули начало — пара сдвигается целиком, длина та же
+    const d = mins(value) - mins(b.a);
+    for (const k of ["x", "y", "b"]) if (b[k] != null) b[k] = tstr(mins(b[k]) + d);
+  }
+  b[key] = value;
+  drawSheet();
+}
+function bellBrk(i) {
+  const b = S.bells[i], a = mins(b.a), e = mins(b.b);
+  if (b.x != null) { b.x = b.y = null; }
+  else { const half = Math.max(20, Math.floor((e - a - 5) / 2)); b.x = tstr(a + half); b.y = tstr(a + half + 5); if (mins(b.y) >= e) b.b = tstr(mins(b.y) + half); }
+  haptic("light"); drawSheet();
+}
+function bellDel(i) { S.bells.splice(i, 1); haptic("light"); drawSheet(); }
+function bellAdd() {
+  const last = S.bells[S.bells.length - 1];
+  if (!last) { S.bells.push({ a: "08:30", b: "10:00", x: null, y: null }); drawSheet(); return; }
+  const start = mins(last.b) + 10, len = mins(last.b) - mins(last.a);
+  const b = { a: tstr(start), b: tstr(start + len), x: null, y: null };
+  if (last.x != null) { b.x = tstr(start + mins(last.x) - mins(last.a)); b.y = tstr(start + mins(last.y) - mins(last.a)); }
+  S.bells.push(b); haptic("light"); drawSheet();
+}
+function bellGen() {
+  const g = S.bg;
+  let t = mins(g.start);
+  if (t == null) { toast("Укажи начало 1-й пары"); return; }
+  const out = [];
+  for (let i = 1; i <= g.n; i++) {
+    const b = { a: tstr(t), x: null, y: null };
+    if (g.inner) { b.x = tstr(t + g.len); b.y = tstr(t + g.len + g.inner); t += 2 * g.len + g.inner; }
+    else t += 2 * g.len;
+    b.b = tstr(t);
+    out.push(b);
+    t += i === g.after ? g.big : g.gap;
+  }
+  if (t > 24 * 60) { toast("Пары выходят за полночь — проверь начало"); return; }
+  S.bells = out; S.bgOpen = false; haptic("ok"); drawSheet(); toast("⚡ Заполнил — проверь и нажми «Сохранить»");
+}
+async function bellsSave() {
+  const text = S.bells.map((b) => (b.x != null ? `${b.a}-${b.x}/${b.y}-${b.b}` : `${b.a}-${b.b}`)).join(", ");
+  await act("bells", { text }, { close: true });
+}
+
 function openStart() {
   openSheet(() => `<h2 style="margin:4px 0">📅 Начало занятий</h2>
     <div class="help">От этой даты считаются недели (числитель/знаменатель) и прошедшие пары.</div>

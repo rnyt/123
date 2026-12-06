@@ -242,27 +242,73 @@ def has_day_prefix(text: str) -> bool:
     return bool(_DAY_PREFIX.match(text.strip().split("\n")[0]))
 
 
-def parse_bells(text: str) -> list[tuple[time, time]] | None:
-    """«8:30-10:00, 10:10-11:40, …» → время пар. None — если не понял или время идёт не по порядку."""
-    bells: list[tuple[time, time]] = []
-    for m in _RANGE.finditer(text):
-        h1, m1, h2, m2 = (int(x) for x in m.groups())
-        if h1 > 23 or h2 > 23 or m1 > 59 or m2 > 59:
-            return None
-        start, end = time(h1, m1), time(h2, m2)
-        if end <= start or (bells and start < bells[-1][1]):
-            return None
-        bells.append((start, end))
+@dataclass(frozen=True, slots=True)
+class Bell:
+    """Пара по звонкам: с start до end; если внутри перемена — первый час до brk[0], второй с brk[1]."""
+
+    start: time
+    end: time
+    brk: tuple[time, time] | None = None
+
+    def text(self) -> str:
+        if self.brk:
+            return f"{self.start:%H:%M}-{self.brk[0]:%H:%M}/{self.brk[1]:%H:%M}-{self.end:%H:%M}"
+        return f"{self.start:%H:%M}-{self.end:%H:%M}"
+
+
+def _range(m: re.Match) -> tuple[time, time] | None:
+    h1, m1, h2, m2 = (int(x) for x in m.groups())
+    if h1 > 23 or h2 > 23 or m1 > 59 or m2 > 59:
+        return None
+    start, end = time(h1, m1), time(h2, m2)
+    return (start, end) if start < end else None
+
+
+def parse_bell_list(text: str) -> list[Bell] | None:
+    """«8:30-10:00, 10:10-11:40» или с переменой внутри пары: «8:30-9:15/9:20-10:05, …».
+
+    Пары — через запятую или с новой строки; два часа одной пары — через «/».
+    None — если не понял или время идёт не по порядку.
+    """
+    bells: list[Bell] = []
+    for token in re.split(r"[,;\n]+", text):
+        halves = [list(_RANGE.finditer(h)) for h in token.split("/")]
+        if len(halves) == 2 and all(len(h) == 1 for h in halves):
+            first, second = _range(halves[0][0]), _range(halves[1][0])
+            if first is None or second is None or second[0] < first[1]:
+                return None
+            items = [Bell(first[0], second[1], (first[1], second[0]))]
+        else:
+            items = []
+            for m in _RANGE.finditer(token):
+                r = _range(m)
+                if r is None:
+                    return None
+                items.append(Bell(*r))
+        for bell in items:
+            if bells and bell.start < bells[-1].end:
+                return None
+            bells.append(bell)
     return bells if 0 < len(bells) <= MAX_PAIRS else None
 
 
-def bells_to_text(bells: Sequence[tuple[time, time]]) -> str:
-    return ",".join(f"{a:%H:%M}-{b:%H:%M}" for a, b in bells)
+def parse_bells(text: str) -> list[tuple[time, time]] | None:
+    """«8:30-10:00, 10:10-11:40, …» → время пар (начало и конец). None — если не понял."""
+    found = parse_bell_list(text)
+    return [(b.start, b.end) for b in found] if found else None
+
+
+def bells_to_text(bells: Sequence[Bell | tuple[time, time]]) -> str:
+    return ",".join(b.text() if isinstance(b, Bell) else f"{b[0]:%H:%M}-{b[1]:%H:%M}" for b in bells)
+
+
+def load_bell_list(value: str | None) -> tuple[Bell, ...]:
+    parsed = parse_bell_list(value or "")
+    return tuple(parsed) if parsed else tuple(Bell(a, b) for a, b in DEFAULT_BELLS)
 
 
 def load_bells(value: str | None) -> tuple[tuple[time, time], ...]:
-    parsed = parse_bells(value or "")
-    return tuple(parsed) if parsed else DEFAULT_BELLS
+    return tuple((b.start, b.end) for b in load_bell_list(value))
 
 
 def fmt_bell(bells: Sequence[tuple[time, time]], pair: int) -> str:

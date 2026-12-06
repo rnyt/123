@@ -697,3 +697,21 @@ async def test_site_subgroups_in_parentheses(env) -> None:
     text = state["plan"]["days"][0]["text"]
     assert text == "1. Физика(1)/Программирование(2), 2. Высшая математика"
     assert sorted(parse_day(text.replace("1. ", "").replace("2. ", ""), subjects).entries) == sorted(parsed.entries)
+
+
+def test_bells_with_break_inside_pair() -> None:
+    from bot.schedule import Bell, bells_to_text, load_bell_list, parse_bell_list
+
+    bells = parse_bell_list("8:30-9:15/9:20-10:05, 10:15-11:50\n12:20-13:05 / 13:10-13:55")
+    assert bells == [
+        Bell(time(8, 30), time(10, 5), (time(9, 15), time(9, 20))),
+        Bell(time(10, 15), time(11, 50)),
+        Bell(time(12, 20), time(13, 55), (time(13, 5), time(13, 10))),
+    ]
+    assert parse_bells("8:30-9:15/9:20-10:05") == [(time(8, 30), time(10, 5))]  # пара целиком — для расписания
+    text = bells_to_text(bells)
+    assert text == "08:30-09:15/09:20-10:05,10:15-11:50,12:20-13:05/13:10-13:55"
+    assert list(load_bell_list(text)) == bells
+    assert parse_bell_list("8:30-9:15/9:10-10:05") is None  # второй час раньше конца первого
+    assert parse_bell_list("8:30-10:05, 10:00-11:30") is None  # пары налезают
+    assert parse_bell_list("8:00-9:30 9:40-11:10") == [Bell(time(8, 0), time(9, 30)), Bell(time(9, 40), time(11, 10))]
