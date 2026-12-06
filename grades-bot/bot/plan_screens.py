@@ -152,7 +152,13 @@ def week_lines(table: Timetable, subjects: Sequence[Subject]) -> list[str]:
         for x in items:
             suffix = f" {KIND_LABEL[x.kind].lower()}{x.subgroup or ''}" if x.kind else ""
             label = f"ф {x.title}" if x.subject_id is None else names.get(x.subject_id, "?")
-            pairs.setdefault(x.pair, {})[x.parity] = esc(label) + suffix
+            by = pairs.setdefault(x.pair, {})
+            # две пары в одной ячейке каждую неделю — у разных подгрупп
+            by[x.parity] = (
+                f"{by[x.parity]} / {esc(label) + suffix}"
+                if x.parity == EVERY and x.parity in by
+                else esc(label) + suffix
+            )
         parts = []
         for pair in sorted(pairs):
             by = pairs[pair]

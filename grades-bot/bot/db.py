@@ -249,6 +249,17 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE works ADD COLUMN done_at INTEGER;
     """,
+    # v14: «Физика лр1 / Химия лр2» раньше считалось числителем/знаменателем — это подгруппы, каждую неделю.
+    """
+    CREATE TEMP TABLE fix_sub AS
+        SELECT l.id FROM lessons l WHERE l.parity IN (1, 2) AND l.subgroup > 0 AND EXISTS (
+            SELECT 1 FROM lessons o WHERE o.user_id = l.user_id AND o.semester_id = l.semester_id
+            AND o.weekday = l.weekday AND o.pair = l.pair AND o.parity IN (1, 2) AND o.parity != l.parity
+            AND o.subgroup > 0 AND o.subgroup != l.subgroup
+            AND COALESCE(o.subject_id, -1) != COALESCE(l.subject_id, -1));
+    UPDATE lessons SET parity = 0 WHERE id IN (SELECT id FROM fix_sub);
+    DROP TABLE fix_sub;
+    """,
 ]
 
 

@@ -65,7 +65,8 @@ class Parsed:
 
     entries: list[tuple[int, int, int]] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
-    kinds: dict[tuple[int, int], tuple[str, int]] = field(default_factory=dict)  # (пара, неделя) → (ЛР/ПР, подгр.)
+    # (пара, неделя) → (ЛР/ПР, подгр.); у пары по подгруппам ключ (пара, неделя, предмет)
+    kinds: dict[tuple[int, ...], tuple[str, int]] = field(default_factory=dict)
     titles: dict[tuple[int, int], str] = field(default_factory=dict)  # (пара, неделя) → факультатив (предмет 0)
 
 
@@ -148,6 +149,22 @@ def parse_day(text: str, subjects: Sequence[Subject], allow_parity: bool = True)
             pair += 1
             continue
         parities = (EVERY,) if len(halves) == 1 else (ODD, EVEN)
+        # «Физика лр1 / Химия лр2» — не числитель/знаменатель, а подгруппы: каждую неделю, у каждой своё.
+        # Один предмет («Физика лр1 / Физика лр2») — подгруппы чередуются по неделям, это числитель/знаменатель.
+        split = [split_kind(h) for h in halves] if len(halves) == 2 else []
+        by_subgroup = (
+            len(split) == 2
+            and all(s[2] for s in split)
+            and split[0][2] != split[1][2]
+            and split[0][0].lower() != split[1][0].lower()
+        )
+        if by_subgroup:
+            if any(p == pair for p, _ in taken):
+                result.problems.append(f"{pair}-я пара указана дважды")
+                pair += 1
+                continue
+            parities = (EVERY, EVERY)
+        seen_sids: set[int] = set()
         for parity, name in zip(parities, halves, strict=False):
             if not name or name.lower() in _EMPTY:
                 continue
@@ -162,6 +179,14 @@ def parse_day(text: str, subjects: Sequence[Subject], allow_parity: bool = True)
                     result.problems.append(problem or f"«{name}»")
                     continue
                 sid = subject.id
+            if by_subgroup:
+                if sid in seen_sids:  # «Физика лр1 / Физика лр2» — у всей группы, просто по половинкам
+                    result.kinds[(pair, EVERY, sid)] = (kind, 0)
+                    continue
+                seen_sids.add(sid)
+                result.kinds[(pair, EVERY, sid)] = (kind, subgroup)
+                result.entries.append((pair, EVERY, sid))
+                continue
             if kind:
                 result.kinds[key] = (kind, subgroup)
             clash = any(p == pair for p, _ in taken) if parity == EVERY else (pair, EVERY) in taken
@@ -172,6 +197,8 @@ def parse_day(text: str, subjects: Sequence[Subject], allow_parity: bool = True)
             if elective is not None:
                 result.titles[key] = elective
             result.entries.append((pair, parity, sid))
+        if by_subgroup:
+            taken.add((pair, EVERY))
         pair += 1
     return result
 
@@ -365,7 +392,10 @@ class Timetable:
             and x.parity in (EVERY, parity)
             and not (self.subgroup and x.subgroup and x.subgroup != self.subgroup)
         ]
-        return sorted(found, key=lambda s: s.pair)
+        unique: dict[tuple, Slot] = {}
+        for s in found:  # один и тот же предмет в одной паре — одна пара (и одни часы)
+            unique.setdefault((s.pair, s.subject_id, s.title), s)
+        return sorted(unique.values(), key=lambda s: s.pair)
 
     def is_study_day(self, day: date) -> bool:
         if day < self.start or self.practice_on(day) is not None:
@@ -380,7 +410,13 @@ class Timetable:
         if changed is None:
             return [] if self.practice_on(day) is not None else self.planned(day)
         planned = {s.pair: s for s in self.planned(day)}
-        given = {c.pair: c for c in changed if c.pair > 0 and (c.subject_id is not None or c.title)}
+        # Замена только у другой подгруппы — у меня этой пары нет (и часы мне не идут).
+        others = {c.pair for c in changed if self.subgroup and c.subgroup and c.subgroup != self.subgroup}
+        for pair in others:
+            planned.pop(pair, None)
+        given = {
+            c.pair: c for c in changed if c.pair > 0 and (c.subject_id is not None or c.title) and c.pair not in others
+        }
         slots = []
         for pair in sorted(set(planned) | set(given)):
             if pair in given:

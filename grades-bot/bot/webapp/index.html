@@ -1534,7 +1534,7 @@ function siteSheet() {
       ${p.create.length ? `<div class="help">➕ Создам предметы: <b>${p.create.map(esc).join(", ")}</b>. Переименовать можно потом в карточке предмета — в расписании имя поменяется само.</div>` : ""}
       ${p.electives.length ? `<div class="help">✨ Без оценок (факультативы, классные часы): ${p.electives.map(esc).join(", ")}</div>` : ""}
       <label class="field"><span>Неделя — проверь и поправь, если нужно</span><textarea id="siteText" style="min-height:200px">${esc(p.text)}</textarea></label>
-      <div class="help">Две пары через <code>/</code> — числитель / знаменатель. Если на самом деле это подгруппы (например, английский и немецкий), допиши <code>лр1</code>/<code>лр2</code> или оставь одну.</div>
+      <div class="help">Две пары через <code>/</code> — числитель / знаменатель. Подгруппы в одной паре — с номером: <code>Англ пр1 / Нем пр2</code> — каждую неделю, у каждой подгруппы своя (выбери свою подгруппу ниже). <code>Физика лр1 / Физика лр2</code> — подгруппы чередуются по неделям.</div>
       <div class="row"><button class="btn ghost" style="flex:.6" onclick="S.site.step='groups';drawSheet()">Назад</button><button class="btn" onclick="siteApply()">✅ Поставить</button></div>`;
   }
   // step === "changes"

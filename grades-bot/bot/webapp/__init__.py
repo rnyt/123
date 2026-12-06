@@ -304,7 +304,8 @@ def _plan_info(table, views, user: User) -> dict[str, Any]:
             label = f"ф {x.title}" if x.subject_id is None else names.get(x.subject_id, "?")
             if x.kind:
                 label += f" {KIND_LABEL[x.kind].lower()}{x.subgroup or ''}"
-            by_pair.setdefault(x.pair, {})[x.parity] = label
+            by = by_pair.setdefault(x.pair, {})
+            by[x.parity] = f"{by[x.parity]}/{label}" if x.parity == EVERY and x.parity in by else label
         parts = []
         for pair in sorted(by_pair):
             by = by_pair[pair]

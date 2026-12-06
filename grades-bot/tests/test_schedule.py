@@ -581,3 +581,76 @@ async def test_migration_keeps_lessons_and_allows_electives() -> None:
         await db.execute(
             "INSERT INTO lessons (user_id, semester_id, weekday, pair, title) VALUES (1, 1, 0, 3, 'Шахматы')"
         )
+
+
+async def test_subgroups_in_one_pair(env) -> None:
+    """«Физика лр1 / Программирование лр2» — каждую неделю, у каждой подгруппы своё; чужие часы не считаются."""
+    from datetime import timedelta
+
+    from bot.schedule import EVEN, EVERY, ODD, parse_day
+    from tests.conftest import onboard
+
+    await onboard(env.client, no_okr=("Высшая", "Физика", "Программирование", "Английский"))
+    user = await env.repo.get_user(777)
+    subjects = await env.repo.list_subjects(user.id, user.semester_id)
+    sid = {s.name: s.id for s in subjects}
+
+    parsed = parse_day("Матан, Физика лр1 / Программирование лр2", subjects)
+    assert not parsed.problems
+    assert sorted(parsed.entries) == sorted(
+        [(1, EVERY, sid["Высшая математика"]), (2, EVERY, sid["Физика"]), (2, EVERY, sid["Программирование"])]
+    )
+    same = parse_day("Физика лр1 / Физика лр2", subjects)  # один предмет — чередуются по неделям
+    assert sorted(p for _, p, _ in same.entries) == [ODD, EVEN]
+
+    await env.repo.set_lessons(user, {0: parsed.entries}, {0: parsed.kinds})
+    for sub, mine, other in ((1, "Физика", "Программирование"), (2, "Программирование", "Физика")):
+        user = await env.repo.update_user(777, subgroup=sub)
+        table = await env.repo.timetable(user)
+        monday = table.start + timedelta(days=(7 - table.start.weekday()) % 7)
+        for week in range(2):  # и в числитель, и в знаменатель
+            names = [s.subject_id for s in table.day(monday + timedelta(weeks=week))]
+            assert names == [sid["Высшая математика"], sid[mine]], (sub, week)
+        # замена, поставленная для другой подгруппы, мне не засчитывается
+        day = monday + timedelta(weeks=2)
+        await env.repo.set_change(
+            user,
+            day.isoformat(),
+            [(1, sid["Высшая математика"]), (2, sid[other], "", "lab", 3 - sub, "")],
+            source="site",
+        )
+        table = await env.repo.timetable(user)
+        assert [s.subject_id for s in table.day(day)] == [sid["Высшая математика"]]
+        await env.repo.set_change(user, day.isoformat(), [], source="site")
+
+    user = await env.repo.update_user(777, subgroup=0)
+    table = await env.repo.timetable(user)
+    assert len(table.day(monday)) == 3  # подгруппа не выбрана — видно обе
+
+
+async def test_migration_fixes_old_subgroup_pairs(tmp_path) -> None:
+    """Старые «Физика лр1 / Химия лр2», записанные как числитель/знаменатель, становятся «каждую неделю»."""
+    import aiosqlite
+
+    from bot.db import MIGRATIONS, migrate
+
+    path = tmp_path / "old.db"
+    async with aiosqlite.connect(path) as db:
+        for number, script in enumerate(MIGRATIONS[:13], start=1):
+            await db.executescript(f"BEGIN;\n{script}\nPRAGMA user_version = {number};\nCOMMIT;")
+        await db.execute("INSERT INTO users (id, name, created_at) VALUES (1, 'Старый', 0)")
+        await db.execute("INSERT INTO semesters (id, user_id, title, created_at) VALUES (1, 1, 'Осень', 0)")
+        await db.execute(
+            "INSERT INTO subjects (id, user_id, semester_id, name, created_at) VALUES (1, 1, 1, 'Физика', 0), (2, 1, 1, 'Химия', 0)"
+        )
+        await db.execute(
+            "INSERT INTO lessons (user_id, semester_id, subject_id, weekday, pair, parity, kind, subgroup) VALUES"
+            " (1, 1, 1, 0, 2, 1, 'lab', 1), (1, 1, 2, 0, 2, 2, 'lab', 2),"  # разные предметы — подгруппы
+            " (1, 1, 1, 1, 3, 1, 'lab', 1), (1, 1, 1, 1, 3, 2, 'lab', 2)"  # один предмет — чередование
+        )
+        await db.commit()
+    async with aiosqlite.connect(path) as db:
+        await migrate(db)
+        async with db.execute("SELECT weekday, parity FROM lessons ORDER BY weekday, parity") as cur:
+            rows = [tuple(r) for r in await cur.fetchall()]
+    assert rows == [(0, 0), (0, 0), (1, 1), (1, 2)]
