@@ -25,7 +25,7 @@ const ACCENTS = {
   coral: ["Коралл", "#ff6b6b", "#feca57"], rose: ["Роза", "#e11d48", "#a855f7"], gold: ["Золото", "#d4a017", "#f97316"],
   custom: ["Свой"],
 };
-const WIDGETS_DEFAULT = ["next", "today", "stipend", "attention", "best"];
+const WIDGETS_DEFAULT = ["next", "today", "tracker", "stipend", "attention", "best"];
 function lookDefaults() {
   return { mode: IN_TG ? "tg" : "auto", accent: IN_TG ? "tg" : "blue", c1: "#ff3d77", c2: "#ffb03d", bg: "glow", hero: "gradient", card: "flat",
     radius: "normal", font: "m", family: "system", motion: "full", anim: "slide", density: "normal", nav: "float", haptic: "on", celebrate: "on", tilt: "on", icon: "bars", photo: "", saved: [],
@@ -437,6 +437,58 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 #photo { inset: -60px; background: var(--photo) center / cover no-repeat; filter: blur(30px) saturate(1.5); opacity: .62; }
 :root[data-theme="light"] #photo { opacity: .42; }
 :root[data-bg="photo"] #photo { display: block; }
+/* трекер работ */
+.chk { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--hint) 45%, transparent); transition: background .25s, box-shadow .25s, transform .2s var(--spring); }
+.chk svg { width: 17px; height: 17px; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 22; stroke-dashoffset: 22; }
+.chk.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 6px 14px -6px var(--accent); }
+.chk.on svg { stroke-dashoffset: 0; }
+.chk.pass { background: linear-gradient(135deg, #22c55e, #10b981); box-shadow: 0 6px 14px -6px #22c55e; }
+.chk.just { animation: chkPop .5s var(--spring); }
+.chk.just svg { animation: chkDraw .4s .1s ease both; }
+.chk:active { transform: scale(.85); }
+@keyframes chkPop { 0% { transform: scale(.6); } 60% { transform: scale(1.18); } to { transform: scale(1); } }
+@keyframes chkDraw { from { stroke-dashoffset: 22; } to { stroke-dashoffset: 0; } }
+.trk-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.trk-ring { display: flex; align-items: center; gap: 8px; }
+.trk-ring svg { width: 58px; height: 58px; transform: rotate(-90deg); }
+.trk-ring circle { fill: none; stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset .8s var(--ease); }
+.trk-ring circle.bgc { stroke: color-mix(in srgb, var(--hint) 18%, transparent); }
+.trk-ring b { display: block; font-size: 20px; line-height: 1.1; } .trk-ring b small { font-size: 13px; color: var(--hint); font-weight: 600; }
+.trk-ring span { font-size: 12px; color: var(--hint); }
+.trk-sum { font-size: 13px; line-height: 1.6; flex: 1; min-width: 140px; }
+.trk-subj { padding-bottom: 6px; }
+.trk-sh { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; }
+.trk-sh .ico { font-size: 20px; }
+.trk-n { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 10px; background: var(--soft); color: var(--accent); }
+.trk-n.full { background: color-mix(in srgb, #22c55e 18%, transparent); color: #16a34a; }
+.trk-bar { height: 6px; border-radius: 4px; background: color-mix(in srgb, var(--hint) 16%, transparent); margin: 9px 0 4px; overflow: hidden; position: relative; }
+.trk-bar i, .trk-bar em { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .7s var(--ease); }
+.trk-bar em { background: linear-gradient(90deg, #22c55e, #4ade80); }
+.trk-bar.big { height: 9px; margin: 2px 0 10px; }
+.trk-row { display: flex; align-items: center; gap: 11px; padding: 9px 0; border-bottom: 1px solid var(--sep); }
+.trk-row:last-child { border-bottom: 0; }
+.trk-row .grow { flex: 1; min-width: 0; }
+.trk-row .grow b { font-weight: 650; transition: opacity .3s; } .trk-row .grow small { display: block; color: var(--hint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trk-row.passed .grow b { opacity: .55; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--hint) 60%, transparent); }
+.tag { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 10px; color: var(--hint); background: color-mix(in srgb, var(--hint) 12%, transparent); flex: none; }
+.tag.ok { color: #16a34a; background: color-mix(in srgb, #22c55e 16%, transparent); }
+.tag.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.tag.go { color: var(--accent-text); background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 6px 14px -8px var(--accent); }
+.trk-wh { width: 100%; text-align: left; }
+.trk-wh .grow { flex: 1; } .trk-wh .open { color: var(--accent); font-weight: 700; }
+.trk-w { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.trk-wn { width: 104px; flex: none; text-align: left; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trk-dots { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.trk-dots .dot { width: 30px; height: 30px; border-radius: 10px; font-size: 12px; font-weight: 800; color: var(--hint); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hint) 40%, transparent); transition: background .25s, color .25s, transform .2s var(--spring); }
+.trk-dots .dot.on { color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 5px 12px -6px var(--accent); }
+.trk-dots .dot.pass { color: #fff; background: linear-gradient(135deg, #22c55e, #10b981); box-shadow: none; }
+.trk-dots .dot.bad { color: var(--bad); box-shadow: inset 0 0 0 1.5px var(--bad); }
+.trk-dots .dot.just { animation: chkPop .5s var(--spring); }
+.trk-dots .dot:active { transform: scale(.85); }
+.trk-legend { display: flex; gap: 14px; margin-top: 8px; font-size: 11.5px; color: var(--hint); }
+.trk-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 4px; margin-right: 5px; vertical-align: -1px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hint) 50%, transparent); }
+.trk-legend i.bad { box-shadow: inset 0 0 0 1.5px var(--bad); }
+.trk-legend i.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: none; } .trk-legend i.pass { background: #22c55e; box-shadow: none; }
 /* конфетти */
 .confetti { position: fixed; z-index: 50; top: 0; left: 0; width: 9px; height: 14px; border-radius: 2px; pointer-events: none; will-change: transform, opacity; }
 /* иконки */
@@ -1044,6 +1096,7 @@ const WIDGETS = {
     return `<div class="card"><div class="w-h">📊 Отметки по предметам</div>` + list.map((s) => `<button class="mk" onclick="openSubject(${s.id})"><span>${esc(s.short || s.name)}</span>
       <div class="mkb"><i style="width:${Math.round((s.mark / d.user.max) * 100)}%;background:${color(s.mark)}"></i></div><b style="color:${color(s.mark)}">${s.mark}</b></button>`).join("") + `</div>`;
   } },
+  tracker: { name: "Трекер работ", icon: "📋", about: "Отмечай сделанные ЛР и ПР прямо с главной", draw: (d) => trackerWidget(d) },
   works: { name: "Что сдать", icon: "🔬", about: "Несданные лабораторные и практические", draw(d) {
     const list = d.subjects.map((s) => [s, s.work_list.filter((w) => !w.passed)]).filter(([, w]) => w.length);
     if (!list.length) return `<div class="card"><div class="w-h">🔬 Что сдать</div><div class="muted">Все работы сданы ✅</div></div>`;
@@ -1284,15 +1337,15 @@ function worksBlock(s) {
   const list = s.work_list.map((w) => {
     const st = w.passed ? "passed" : w.failed ? "failed" : "pending";
     const name = (w.kind === "lab" ? "ЛР" : "ПР") + " " + w.num + (w.title ? " · " + esc(w.title) : "");
-    return `<div class="work"><button class="st" onclick="act('work_status',{wid:${w.id},status:'${WORK_ST[st][1]}'})">${WORK_ST[st][0]}</button>
+    return `<div class="work">${trkChk(w)}<button class="st" onclick="act('work_status',{wid:${w.id},status:'${WORK_ST[st][1]}'})">${WORK_ST[st][0]}</button>
       <span class="grow" style="flex:1">${name}${w.grade != null ? ` <span class="chip" style="display:inline-grid;background:${color(w.grade)}">${w.grade}</span>` : ""}</span>
       ${st === "pending" ? `<button class="mini ok" onclick="workPass(${w.id})">✅ Зачтено</button>` : `<button class="mini" onclick="workGradePick(${w.id})">оценка</button>`}
       <button class="x" onclick="confirmBox('Удалить ${name.replace(/'/g, "")}?',()=>act('work_delete',{wid:${w.id}}))">✕</button></div>`;
   }).join("");
-  return `<h3>Лабораторные и практические${s.works.total ? ` · зачтено ${s.works.done} из ${s.works.total}` : ""}</h3>
+  return `<h3>Лабораторные и практические${s.works.total ? ` · сделано ${s.works.made}, зачтено ${s.works.done} из ${s.works.total}` : ""}</h3>
     ${list ? `<div class="card">${list}</div>` : ""}
     <div class="pills"><button class="pill" onclick="act('works_add',{id:S.subj,kind:'lab',count:1},{quiet:true})">+ ЛР</button><button class="pill" onclick="act('works_add',{id:S.subj,kind:'prac',count:1},{quiet:true})">+ ПР</button><button class="pill ghost" onclick="worksMany()">+ несколько</button></div>
-    ${list ? '<div class="help">«✅ Зачтено» — сдал (потом спрошу оценку). Значок слева переключает: ⏳ не сдавал → ✅ зачтено → ❌ не зачтено.</div>' : ""}`;
+    ${list ? '<div class="help">Кружок — «сделал» (для трекера). «✅ Зачтено» — сдал (потом спрошу оценку). Значок рядом переключает: ⏳ не сдавал → ✅ зачтено → ❌ не зачтено.</div>' : ""}`;
 }
 /* «Зачтено» — как в чате: отметить и сразу спросить оценку («Убрать оценку» = без оценки). */
 async function workPass(wid) { if (await act("work_status", { wid, status: "passed" }, { quiet: true })) workGradePick(wid); }
@@ -1550,6 +1603,7 @@ function moreTab(d) {
     <div class="field"><span>Итог с экзаменом</span>${seg([["avg", "(семестр + экзамен) / 2"], ["exam", "Только экзамен"]], st.final_mode, "act('settings',{final_mode:$})")}</div>
     <div class="field"><span>Шкала</span>${seg([[10, "10-балльная"], [5, "5-балльная"]], st.scale, "act('settings',{scale:$})")}</div>
     <div class="list"><div class="item"><span class="grow">Сдано от</span><span class="stepper"><button onclick="act('settings',{pass_mark:${Math.max(1, st.pass_mark - 1)}},{quiet:true})">−</button><b>${st.pass_mark}</b><button onclick="act('settings',{pass_mark:${Math.min(st.scale, st.pass_mark + 1)}},{quiet:true})">+</button></span></div></div>
+    <div class="list">${row("📋 Трекер работ", (() => { const c = worksCount(d); return c.total ? `сделано ${c.made} из ${c.total}` : "нет работ"; })(), "openTracker()")}</div>
     <div class="section">Оформление</div>
     <div class="list">${row("🎨 Тема, цвет, фон и анимации", lookSummary(), "openLook()")}${row("🧩 Виджеты на главной", String(LOOK.widgets.length), "openWidgets()")}${row("🖼 Иконка приложения", esc(ICONS[LOOK.icon] || ""), "openIcons()")}</div>
     ${IN_TG ? `<div class="section">Приложение на телефоне</div>
@@ -1886,6 +1940,100 @@ function pickColor(key, value, done) {
   LOOK[key] = value.toLowerCase();
   applyLook(false);
   if (done) { saveLook(); haptic("light"); }
+}
+
+/* ---------- трекер работ: сделал / сдал ---------- */
+const CHECK_SVG = `<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+function wName(w) { return (w.kind === "lab" ? "ЛР" : "ПР") + " " + w.num; }
+function worksAll(d) { return d.subjects.filter((s) => s.work_list.length).map((s) => [s, s.work_list]); }
+function worksCount(d) {
+  let total = 0, made = 0, passed = 0;
+  for (const s of d.subjects) for (const w of s.work_list) { total++; if (w.done) made++; if (w.passed) passed++; }
+  return { total, made, passed };
+}
+function trkRing(part, total, label, col) {
+  const p = total ? part / total : 0, R = 26, L = 2 * Math.PI * R;
+  return `<div class="trk-ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="${R}" class="bgc"/><circle cx="32" cy="32" r="${R}" style="stroke:${col};stroke-dasharray:${L.toFixed(1)};stroke-dashoffset:${(L * (1 - p)).toFixed(1)}"/></svg>
+    <div><b>${part}<small>/${total}</small></b><span>${label}</span></div></div>`;
+}
+function trkChk(w) {
+  const cls = w.passed ? "on pass" : w.done ? "on" : "";
+  return `<button class="chk ${cls} ${S.trkJust === w.id ? "just" : ""}" onclick="event.stopPropagation();trkToggle(${w.id})" aria-label="Сделал">${CHECK_SVG}</button>`;
+}
+async function trkToggle(wid) {
+  const d = S.data;
+  const s = d.subjects.find((x) => x.work_list.some((w) => w.id === wid));
+  if (!s) return;
+  const w = s.work_list.find((x) => x.id === wid);
+  const done = !w.done;
+  if (!done && w.passed) { confirmBox(`${wName(w)} уже зачтена. Снять «сделал» вместе с зачётом?`, () => trkSet(s, w, false)); return; }
+  trkSet(s, w, done);
+}
+async function trkSet(s, w, done) {
+  const d = S.data, wid = w.id;
+  w.done = done; if (!done) { w.passed = false; w.failed = false; }  // сразу на экране, сервер — следом
+  s.works.made += done ? 1 : -1;
+  S.trkJust = done ? wid : null;
+  haptic(done ? "ok" : "light");
+  render(); if (S.sheet) drawSheet();
+  if (done) {
+    const c = worksCount(d);
+    if (c.made === c.total) { confetti(70); toast("🏆 Все работы сделаны!"); }
+    else if (s.work_list.every((x) => x.done)) { confetti(30); toast(`🎉 ${s.short || s.name}: всё сделано`); }
+  }
+  try {
+    const res = await api("/api/do", { op: "work_done", wid, done });
+    S.data = res.state;
+  } catch (e) { toast(e.message); try { S.data = await api("/api/state"); } catch (e2) {} }
+  setTimeout(() => { S.trkJust = null; }, 600);
+  render(); if (S.sheet) drawSheet();
+}
+async function trkPass(wid) {
+  S.trkJust = wid;
+  if (await act("work_status", { wid, status: "passed" }, { quiet: true })) { toast("✅ Зачтено! Оценку можно поставить в предмете"); confetti(20); }
+  setTimeout(() => { S.trkJust = null; }, 600);
+}
+const TRK_FILTERS = [["all", "Все"], ["todo", "Сделать"], ["made", "Сдать"], ["passed", "Сданы"]];
+function trkFilter(w, f) {
+  return f === "todo" ? !w.done : f === "made" ? w.done && !w.passed : f === "passed" ? w.passed : true;
+}
+function trackerSheet() {
+  const d = S.data, c = worksCount(d), f = S.trkF || "all";
+  const head = `<h2 style="margin:4px 0 12px">📋 Трекер работ</h2>`;
+  if (!c.total) {
+    const subj = d.subjects.filter((s) => !s.practice);
+    return head + `<div class="card empty"><div>📋</div>Работ пока нет. Добавь лабораторные и практические — и отмечай здесь, что сделал.</div>
+      <div class="list">${subj.map((s) => row(`${esc(s.icon)} ${esc(s.short || s.name)}`, "добавить", `openSubject(${s.id})`)).join("")}</div>`;
+  }
+  const groups = worksAll(d).map(([s, list]) => [s, list.filter((w) => trkFilter(w, f))]).filter(([, l]) => l.length);
+  const body = groups.map(([s, list]) => {
+    const made = s.work_list.filter((w) => w.done).length, n = s.work_list.length;
+    return `<div class="card trk-subj"><button class="trk-sh" onclick="openSubject(${s.id})"><span class="ico">${esc(s.icon)}</span><b class="grow">${esc(s.short || s.name)}</b>
+        <span class="trk-n ${made === n ? "full" : ""}">${made}/${n}</span></button>
+      <div class="trk-bar"><i style="width:${Math.round((made / n) * 100)}%"></i></div>
+      ${list.map((w) => `<div class="trk-row ${w.done ? "done" : ""} ${w.passed ? "passed" : ""}">${trkChk(w)}
+        <span class="grow"><b>${wName(w)}</b>${w.title ? `<small>${esc(w.title)}</small>` : ""}</span>
+        ${w.passed ? `<span class="tag ok">✅ Сдана${w.grade != null ? " · " + w.grade : ""}</span>` : w.failed ? `<button class="tag bad" onclick="trkPass(${w.id})">❌ Пересдать</button>` : w.done ? `<button class="tag go" onclick="trkPass(${w.id})">Сдал?</button>` : `<span class="tag">не сделана</span>`}</div>`).join("")}
+    </div>`;
+  }).join("");
+  const left = c.total - c.made, toPass = c.made - c.passed;
+  return head + `<div class="card trk-top">${trkRing(c.made, c.total, "сделано", "var(--accent)")}${trkRing(c.passed, c.total, "сдано", "var(--good, #22c55e)")}
+      <div class="trk-sum">${left ? `<div>⏳ Не сделано: <b>${left}</b></div>` : `<div>🏆 Всё сделано!</div>`}${toPass ? `<div>📝 Осталось сдать: <b>${toPass}</b></div>` : ""}</div></div>
+    ${seg(TRK_FILTERS, f, "S.trkF=$;drawSheet()")}
+    ${body || `<div class="card empty"><div>${f === "todo" ? "🎉" : "🗂"}</div>${f === "todo" ? "Всё сделано!" : "Здесь пока пусто"}</div>`}
+    <div class="help">Кружок — «сделал». «Сдал?» — отметить, что работу зачли. Оценку за работу ставь в карточке предмета.</div>
+    <div class="row" style="margin-top:12px"><button class="btn" onclick="closeSheet()">Готово</button></div>`;
+}
+function openTracker() { openSheet(trackerSheet); }
+function trackerWidget(d) {
+  const c = worksCount(d);
+  if (!c.total) return `<div class="card"><div class="w-h">📋 Трекер работ</div><div class="muted">Добавь ЛР и ПР в предметах — и отмечай здесь, что сделал.</div></div>`;
+  const p = Math.round((c.made / c.total) * 100);
+  const rows = worksAll(d).map(([s, list]) => `<div class="trk-w"><button class="trk-wn" onclick="openSubject(${s.id})">${esc(s.short || s.name)}</button>
+      <div class="trk-dots">${list.map((w) => `<button class="dot ${w.passed ? "pass" : w.failed ? "bad" : w.done ? "on" : ""} ${S.trkJust === w.id ? "just" : ""}" onclick="trkToggle(${w.id})" title="${wName(w)}">${w.num}</button>`).join("")}</div></div>`).join("");
+  return `<div class="card trk-card"><button class="w-h trk-wh" onclick="openTracker()">📋 Трекер работ <span class="trk-n ${c.made === c.total ? "full" : ""}">${c.made}/${c.total}</span><span class="grow"></span><span class="open">Открыть ›</span></button>
+    <div class="trk-bar big"><i style="width:${p}%"></i><em style="width:${Math.round((c.passed / c.total) * 100)}%"></em></div>
+    ${rows}<div class="trk-legend"><span><i class="on"></i>сделал</span><span><i class="pass"></i>сдал</span><span><i></i>не сделал</span>${d.subjects.some((s) => s.work_list.some((w) => w.failed)) ? `<span><i class="bad"></i>не зачли</span>` : ""}</div></div>`;
 }
 
 /* ---------- живые обои ---------- */

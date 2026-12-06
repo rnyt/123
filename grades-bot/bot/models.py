@@ -194,6 +194,7 @@ class Work(Row):
     defended_at: int | None
     failed: bool
     created_at: int
+    done_at: int | None = None  # сделал (выполнил), но сдавать может быть ещё рано
 
     BOOL = frozenset({"failed"})
 
@@ -203,8 +204,13 @@ class Work(Row):
         return self.defended_at is not None
 
     @property
+    def done(self) -> bool:
+        """Сделана: отмечена «сделал» или уже зачтена."""
+        return self.done_at is not None or self.passed
+
+    @property
     def status_icon(self) -> str:
-        return "✅" if self.passed else "❌" if self.failed else "⏳"
+        return "✅" if self.passed else "❌" if self.failed else "📝" if self.done else "⏳"
 
     @property
     def icon(self) -> str:

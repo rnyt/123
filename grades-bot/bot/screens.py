@@ -1243,7 +1243,7 @@ async def works_screen(
         lines += [
             "",
             "Нажми на работу, чтобы отметить «зачтено» и поставить оценку.",
-            "✅ зачтено · ❌ не зачтено · ⏳ ещё нет",
+            "✅ зачтено · 📝 сделал, не сдал · ❌ не зачтено · ⏳ не сделал",
         ]
     else:
         lines.append("Работ пока нет — добавь их кнопками ниже.")
@@ -1294,8 +1294,10 @@ async def work_screen(repo: Repo, user: User, wid: int, notice: str | None = Non
         lines.append(f"Статус: ✅ зачтено {fmt_date(work.defended_at, user.tz)}")
     elif work.failed:
         lines.append("Статус: ❌ не зачтено — пересдай и отметь «Зачтено»")
+    elif work.done:
+        lines.append(f"Статус: 📝 сделал {fmt_date(work.done_at, user.tz)} — осталось сдать")
     else:
-        lines.append("Статус: ⏳ ещё не сдавал")
+        lines.append("Статус: ⏳ ещё не сделал")
     lines.append(f"Оценка: <b>{grade.value}</b> (идёт в средний)" if grade else "Оценка: нет")
     lines.append(f"Добавлена: {fmt_date(work.created_at, user.tz)}")
     back = btn("⬅️ Назад", Subj(a="works", id=v.id))
@@ -1311,7 +1313,12 @@ async def work_screen(repo: Repo, user: User, wid: int, notice: str | None = Non
             if work.failed
             else btn("❌ Не зачтено", WorkAct(a="fail", id=wid))
         )
-        rows = [[btn("✅ Зачтено", WorkAct(a="pass", id=wid)), second], [back]]
+        made = (
+            btn("↩️ Не сделал", WorkAct(a="undone", id=wid))
+            if work.done
+            else btn("📝 Сделал", WorkAct(a="done", id=wid))
+        )
+        rows = [[btn("✅ Зачтено", WorkAct(a="pass", id=wid)), second], [made], [back]]
     rows.append([btn("✏️ Название", WorkAct(a="ren", id=wid)), btn("🗑 Удалить", WorkAct(a="del", id=wid))])
     return Screen(with_notice(notice, lines), markup(rows))
 

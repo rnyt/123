@@ -245,6 +245,10 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE users ADD COLUMN look TEXT;
     """,
+    # v13: трекер работ — «сделал» отдельно от «зачтено» (сделал, но ещё не сдал).
+    """
+    ALTER TABLE works ADD COLUMN done_at INTEGER;
+    """,
 ]
 
 

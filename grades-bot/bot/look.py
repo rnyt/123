@@ -60,7 +60,9 @@ MAX_PHOTO = 16000
 
 
 # Виджеты главной: какие показывать и в каком порядке.
-WIDGETS = ("next", "rooms", "today", "tomorrow", "week", "countdown", "stipend", "marks", "works", "attention", "best")
+WIDGETS = (
+    "next", "rooms", "today", "tomorrow", "week", "countdown", "stipend", "marks", "tracker", "works", "attention", "best",
+)  # fmt: skip
 MAX_WIDGETS = len(WIDGETS)
 
 

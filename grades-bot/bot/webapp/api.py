@@ -384,6 +384,13 @@ async def op_work_status(repo: Repo, user: User, r: Req, bot: Bot | None) -> Non
     await repo.set_work_status(user, work.id, status)
 
 
+@op("work_done")
+async def op_work_done(repo: Repo, user: User, r: Req, bot: Bot | None) -> None:
+    """Трекер работ: отметить «сделал» или снять отметку."""
+    work = await _work(repo, user, r.int("wid"))
+    await repo.set_work_done(user, work.id, bool(r.body.get("done")))
+
+
 @op("work_grade")
 async def op_work_grade(repo: Repo, user: User, r: Req, bot: Bot | None) -> None:
     work = await _work(repo, user, r.int("wid"))

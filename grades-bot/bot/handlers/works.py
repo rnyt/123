@@ -196,7 +196,19 @@ async def work_reset(cq: CallbackQuery, callback_data: WorkAct, ctx: Ctx) -> Non
         return
     await ctx.repo.set_work_status(ctx.user, work.id, "pending")
     work = await ctx.repo.get_work(ctx.user, work.id) or work
-    await _show_work(cq, ctx, work, "↩️ Отметка снята — работа снова «ещё не сдавал».")
+    await _show_work(cq, ctx, work, "↩️ Отметка снята — работа снова «не сдана».")
+
+
+@router.callback_query(WorkAct.filter(F.a.in_({"done", "undone"})))
+async def work_done(cq: CallbackQuery, callback_data: WorkAct, ctx: Ctx) -> None:
+    work = await _work(cq, ctx, callback_data.id)
+    if work is None:
+        return
+    done = callback_data.a == "done"
+    await ctx.repo.set_work_done(ctx.user, work.id, done)
+    work = await ctx.repo.get_work(ctx.user, work.id) or work
+    text = "📝 Отметил: сделал. Сдашь — нажми «Зачтено»." if done else "↩️ Снял отметку — работа снова «не сделана»."
+    await _show_work(cq, ctx, work, text)
 
 
 @router.callback_query(WorkAct.filter(F.a == "grade"))

@@ -317,3 +317,47 @@ def test_look_live_backgrounds_and_photo() -> None:
     ):
         assert "photo" not in clean({"photo": bad})
     assert clean({"bg": "video"}) == {}
+
+
+async def test_works_tracker_done(env) -> None:
+    """Трекер: «сделал» отдельно от «зачтено»; зачёт сам ставит «сделал», снятие «сделал» снимает и зачёт."""
+    user, subjects = await _ready(env)
+    phys = subjects["Физика"]
+    app = make_app(env.repo, TOKEN)
+    tma = {"Authorization": "tma " + init_data()}
+
+    def works(state):
+        s = next(x for x in state["subjects"] if x["id"] == phys.id)
+        return s["works"], {w["num"]: w for w in s["work_list"]}
+
+    async with TestClient(TestServer(app)) as http:
+        await http.post("/api/do", headers=tma, json={"op": "works_add", "id": phys.id, "kind": "prac", "count": 3})
+        state = await (await http.get("/api/state", headers=tma)).json()
+        total, ws = works(state)
+        assert total == {"done": 0, "made": 0, "total": 3} and not ws[1]["done"]
+
+        res = await (
+            await http.post("/api/do", headers=tma, json={"op": "work_done", "wid": ws[1]["id"], "done": True})
+        ).json()
+        total, ws = works(res["state"])
+        assert total["made"] == 1 and ws[1]["done"] and not ws[1]["passed"]
+
+        res = await (
+            await http.post("/api/do", headers=tma, json={"op": "work_status", "wid": ws[2]["id"], "status": "passed"})
+        ).json()
+        total, ws = works(res["state"])
+        assert total == {"done": 1, "made": 2, "total": 3} and ws[2]["done"]
+
+        await http.post("/api/do", headers=tma, json={"op": "work_status", "wid": ws[2]["id"], "status": "pending"})
+        res = await (
+            await http.post("/api/do", headers=tma, json={"op": "work_done", "wid": ws[1]["id"], "done": False})
+        ).json()
+        total, ws = works(res["state"])
+        assert total == {"done": 0, "made": 1, "total": 3} and ws[2]["done"] and not ws[1]["done"]  # сделал, но не сдал
+
+    work = await env.repo.get_work(user, ws[2]["id"])
+    assert work.status_icon == "📝"
+    await env.repo.set_work_status(user, work.id, "passed")
+    await env.repo.set_work_done(user, work.id, False)
+    work = await env.repo.get_work(user, work.id)
+    assert not work.passed and not work.done and work.status_icon == "⏳"

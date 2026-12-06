@@ -248,7 +248,7 @@ async def test_work_rename_reset_delete(env) -> None:
     await c.press("ЛР 1")
     assert "Оценка: <b>8</b>" in c.text
     await c.press("Снять зачёт")
-    assert "Статус: ⏳ ещё не сдавал" in c.text
+    assert "Статус: 📝 сделал" in c.text  # сделана, но больше не зачтена
     await c.press("Название")
     await c.send("Закон Ома")
     assert "Теперь работа называется «Закон Ома»" in c.text

@@ -114,7 +114,11 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
             "mark": v.mark,
             "value": value_label(v),
             "grades": [{"id": g.id, "v": g.value, "okr": g.okr_no} for g in v.grades if g.work_id is None],
-            "works": {"done": sum(w.passed for w in v.works), "total": len(v.works)},
+            "works": {
+                "done": sum(w.passed for w in v.works),
+                "made": sum(w.done for w in v.works),
+                "total": len(v.works),
+            },
             "work_list": [
                 {
                     "id": w.id,
@@ -123,6 +127,7 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
                     "title": w.title,
                     "passed": w.passed,
                     "failed": w.failed,
+                    "done": w.done,
                     "grade": v.work_grades[w.id].value if w.id in v.work_grades else None,
                 }
                 for w in v.works

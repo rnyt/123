@@ -666,10 +666,29 @@ class Repo:
         failed = 1 if status == "failed" else 0
         async with self.tx() as db:
             await db.execute(
-                "UPDATE works SET defended_at = ?, failed = ? WHERE id = ?"
+                "UPDATE works SET defended_at = ?, failed = ?,"
+                " done_at = CASE WHEN ? THEN COALESCE(done_at, ?) ELSE done_at END WHERE id = ?"
                 " AND subject_id IN (SELECT id FROM subjects WHERE user_id = ?)",
-                (defended_at, failed, wid, user.id),
+                (defended_at, failed, status != "pending", ts, wid, user.id),
             )
+            await self._touch(db, user.id, ts)
+
+    async def set_work_done(self, user: User, wid: int, done: bool) -> None:
+        """Трекер: «сделал» / «ещё не сделал». Снять «сделал» с зачтённой работы — значит снять и зачёт."""
+        ts = clock.now()
+        async with self.tx() as db:
+            if done:
+                await db.execute(
+                    "UPDATE works SET done_at = COALESCE(done_at, ?) WHERE id = ?"
+                    " AND subject_id IN (SELECT id FROM subjects WHERE user_id = ?)",
+                    (ts, wid, user.id),
+                )
+            else:
+                await db.execute(
+                    "UPDATE works SET done_at = NULL, defended_at = NULL, failed = 0 WHERE id = ?"
+                    " AND subject_id IN (SELECT id FROM subjects WHERE user_id = ?)",
+                    (wid, user.id),
+                )
             await self._touch(db, user.id, ts)
 
     async def set_defended(self, user: User, wid: int, defended: bool) -> None:
