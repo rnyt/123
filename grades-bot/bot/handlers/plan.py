@@ -22,6 +22,7 @@ from ..schedule import (
     PARITY_LABEL,
     WEEKDAYS,
     bells_to_text,
+    change_entries,
     has_day_prefix,
     load_bell_list,
     parse_bell_list,
@@ -262,7 +263,7 @@ async def plan_change_text(message: Message, ctx: Ctx) -> None:
     if not parsed.entries:
         await _change(message, ctx, offset, problems_notice(parsed.problems or [text[:30]]))
         return
-    await ctx.repo.set_change(ctx.user, day.isoformat(), [(pair, sid) for pair, _, sid in parsed.entries if sid])
+    await ctx.repo.set_change(ctx.user, day.isoformat(), change_entries(parsed))
     notice = f"🔁 Замены на {fmt_day(day)} сохранены."
     if parsed.problems:
         notice += "\n" + problems_notice(parsed.problems)

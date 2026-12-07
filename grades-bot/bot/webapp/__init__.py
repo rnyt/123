@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -39,6 +40,13 @@ log = logging.getLogger(__name__)
 PAGE = Path(__file__).with_name("index.html")
 MAX_AGE = 24 * 3600  # initData старше суток не принимаем
 MAX_GRADES = 20
+# Оформление с фото и шестью своими стилями (у каждого своё фото до 16 КБ) — около 120 КБ.
+MAX_BODY = 256 * 1024
+PANEL_DELAY = 1.5  # меню в чате обновляем через полторы секунды после последнего действия в приложении
+# Действия, после которых меню в чате не меняется — его и не трогаем.
+QUIET_OPS = frozenset(
+    {"look", "bells_parse", "digest_test", "phone_link", "export", "archive_ask", "site_scan", "site_preview"}
+)
 
 
 # ---------------------------------------------------------------- подпись Telegram
@@ -354,9 +362,13 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
         init_data = header[4:] if header.lower().startswith("tma ") else request.headers.get("X-Init-Data", "")
         tg_user = check_init_data(init_data, token)
         if tg_user is None:
-            raise web.HTTPUnauthorized(
-                text=json.dumps({"error": "Открой приложение из Telegram или по личной ссылке из бота"})
+            old = check_init_data(init_data, token, max_age=0) is not None  # подпись верна, но вход старше суток
+            error = (
+                "Приложение открыто больше суток — закрой его и открой заново"
+                if old
+                else "Открой приложение из Telegram или по личной ссылке из бота"
             )
+            raise web.HTTPUnauthorized(text=json.dumps({"error": error}))
         uid = tg_user["id"]
         user = await repo.get_user(uid)
         if user is None or user.blocked:
@@ -390,6 +402,30 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
 
         with suppress(Exception):
             await panel._edit(bot, user.id, user.panel_msg_id, await main_screen(repo, user))
+
+    panel_jobs: dict[int, asyncio.Task] = {}
+
+    def refresh_panel_soon(uid: int) -> None:
+        """Обновить меню в чате в фоне: ответ приложению не ждёт Telegram,
+        а несколько быстрых действий подряд — это одна правка сообщения, а не десять."""
+        if bot is None or panel is None or uid in panel_jobs:
+            return
+
+        async def run() -> None:
+            try:
+                await asyncio.sleep(PANEL_DELAY)
+            finally:
+                panel_jobs.pop(uid, None)  # действие во время правки запланирует ещё одну — со свежими данными
+            with suppress(Exception):
+                user = await repo.get_user(uid)
+                if user is not None:
+                    await refresh_panel(user)
+
+        panel_jobs[uid] = asyncio.get_running_loop().create_task(run())
+
+    async def stop_panel_jobs(_app: web.Application) -> None:
+        for task in list(panel_jobs.values()):
+            task.cancel()
 
     page_cache: dict[str, Any] = {}
 
@@ -506,7 +542,7 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
         if subject is None:
             raise web.HTTPNotFound(text=json.dumps({"error": "Предмет не найден"}))
         ids = await repo.add_grades(user, sid, values)
-        await refresh_panel(user)
+        refresh_panel_soon(user.id)
         return web.json_response({"ids": ids, "state": await build_state(repo, user)})
 
     async def undo(request: web.Request) -> web.Response:
@@ -519,7 +555,7 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
         removed = 0
         for gid in ids:
             removed += (await repo.delete_grade(user, gid)) is not None
-        await refresh_panel(user)
+        refresh_panel_soon(user.id)
         return web.json_response({"removed": removed, "state": await build_state(repo, user)})
 
     async def do(request: web.Request) -> web.Response:
@@ -530,16 +566,21 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
             body = await request.json()
         except ValueError:
             body = None
-        if not isinstance(body, dict) or body.get("op") not in OPS:
+        name = body.get("op") if isinstance(body, dict) else None
+        if not isinstance(name, str) or name not in OPS:
             raise web.HTTPBadRequest(text=json.dumps({"error": "Неизвестное действие"}))
         req = Req(body)
         try:
-            notice = await OPS[body["op"]](repo, user, req, bot)
+            notice = await OPS[name](repo, user, req, bot)
         except ApiError as exc:
             return web.json_response({"error": str(exc)}, status=400)
         user = await repo.get_user(user.id) or user
-        await refresh_panel(user)
-        answer: dict[str, Any] = {"notice": notice, "state": await build_state(repo, user)}
+        if name not in QUIET_OPS:
+            refresh_panel_soon(user.id)
+        state = await build_state(repo, user)
+        if name != "look":
+            state.pop("look", None)  # оформление приложение берёт только при открытии — с фото это до 120 КБ
+        answer: dict[str, Any] = {"notice": notice, "state": state}
         if "_ids" in body:
             answer["ids"] = body["_ids"]
         if "_previous" in body:
@@ -578,8 +619,9 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
         if screens.WEBAPP_URL:
             response.headers["X-App-Url"] = screens.WEBAPP_URL
 
-    app = web.Application(middlewares=[errors], client_max_size=64 * 1024)
+    app = web.Application(middlewares=[errors], client_max_size=MAX_BODY)
     app.on_response_prepare.append(app_url)
+    app.on_cleanup.append(stop_panel_jobs)
     app.router.add_get("/", page)
     app.router.add_get("/api/where", where)
     app.router.add_get("/manifest.webmanifest", manifest_view)

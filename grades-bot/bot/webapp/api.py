@@ -13,7 +13,18 @@ from typing import TYPE_CHECKING, Any
 
 from .. import clock
 from ..dates import fmt_range, parse_date, parse_range
-from ..logic import SCALES, SUBJECT_FORMS, display_name, parse_hhmm, parse_tz, plural, split_names
+from ..logic import (
+    MAX_NAME_LEN,
+    SCALES,
+    SUBJECT_FORMS,
+    clean_short,
+    display_name,
+    norm,
+    parse_hhmm,
+    parse_tz,
+    plural,
+    split_names,
+)
 from ..models import (
     CALC_MEAN,
     CALC_SSO,
@@ -33,6 +44,7 @@ from ..schedule import (
     PARITY_LABEL,
     WEEKDAYS,
     bells_to_text,
+    change_entries,
     has_day_prefix,
     parse_bell_list,
     parse_day,
@@ -206,12 +218,15 @@ async def op_subject_set(repo: Repo, user: User, r: Req, bot: Bot | None) -> str
     subject = await _subject(repo, user, r.int("id"))
     fields: dict[str, Any] = {}
     if r.has("name"):
-        name = r.text("name")
-        if not name:
+        name = " ".join(r.text("name").split())[:MAX_NAME_LEN].strip()
+        if not norm(display_name(name)):
             raise ApiError("Название не может быть пустым")
-        fields["name"] = name[:60]
+        others = await repo.list_subjects(user.id, user.semester_id)
+        if any(s.id != subject.id and norm(display_name(s.name)) == norm(display_name(name)) for s in others):
+            raise ApiError("Такой предмет уже есть")
+        fields["name"] = name
     if r.has("short"):
-        fields["short"] = r.text("short", "")[:12] or None
+        fields["short"] = clean_short(r.text("short", ""))  # как в чате: «-» — убрать, скобки и пробелы — прочь
     if r.has("control"):
         if r.body["control"] not in CONTROLS:
             raise ApiError("Неизвестный вид контроля")
@@ -289,7 +304,10 @@ async def op_grades_add(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
     values = r.body.get("values")
     if not isinstance(values, list) or not values:
         raise ApiError("Выбери оценки")
-    numbers = [check_grade(user, int(x)) for x in values[:20]]
+    try:
+        numbers = [check_grade(user, int(x)) for x in values[:20]]
+    except (TypeError, ValueError):
+        raise ApiError("Оценки — это числа") from None
     ids = await repo.add_grades(user, subject.id, numbers)
     r.body["_ids"] = ids
     return f"✅ {display_name(subject.short or subject.name)}: {' '.join(map(str, numbers))}"
@@ -301,15 +319,21 @@ async def op_grades_delete(repo: Repo, user: User, r: Req, bot: Bot | None) -> s
     if not isinstance(ids, list):
         raise ApiError("Не понял, что удалить")
     removed = 0
-    for gid in ids[:50]:
-        removed += (await repo.delete_grade(user, int(gid))) is not None
+    try:
+        gids = [int(x) for x in ids[:50]]
+    except (TypeError, ValueError):
+        raise ApiError("Не понял, что удалить") from None
+    for gid in gids:
+        removed += (await repo.delete_grade(user, gid)) is not None
     return f"🗑 Удалено: {removed}"
 
 
 @op("okr")
 async def op_okr(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
     subject = await _subject(repo, user, r.int("id"))
-    slot = r.int("slot", 1, max(subject.okr_count, 1))
+    if subject.okr_count < 1:  # раньше ставилась «ОКР 1», которой нигде не видно
+        raise ApiError("У предмета нет ОКР — добавь их в настройках предмета")
+    slot = r.int("slot", 1, subject.okr_count)
     value = r.opt_int("value")
     if value is not None:
         check_grade(user, value)
@@ -466,7 +490,7 @@ async def op_change(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
         await repo.set_change(user, day.isoformat(), [])
         return f"✖️ {day:%d.%m} — пар не будет"
     parsed = parse_day(r.text("text"), await lesson_subjects(repo, user), allow_parity=False)
-    entries = [(pair, sid) for pair, _, sid in parsed.entries if sid]
+    entries = change_entries(parsed)
     if not entries:
         raise ApiError(problems_text(parsed.problems) if parsed.problems else "Не нашёл пар")
     await repo.set_change(user, day.isoformat(), entries)

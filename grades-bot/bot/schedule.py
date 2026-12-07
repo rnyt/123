@@ -212,6 +212,19 @@ def parse_day(text: str, subjects: Sequence[Subject], allow_parity: bool = True)
     return result
 
 
+def change_entries(parsed: Parsed) -> list[tuple[int, int | None, str, str, int]]:
+    """Замены из разобранного текста для repo.set_change: (пара, предмет, название, ЛР/ПР, подгруппа).
+
+    Раньше брали только (пара, предмет) — замена «физика лр» становилась обычной парой
+    (часы ЛР не шли), а факультатив по замене пропадал совсем."""
+    out: list[tuple[int, int | None, str, str, int]] = []
+    for pair, parity, sid in parsed.entries:
+        kind, subgroup = parsed.kinds.get((pair, parity, sid)) or parsed.kinds.get((pair, parity)) or ("", 0)
+        title = parsed.titles.get((pair, parity), "") if sid == ELECTIVE else ""
+        out.append((pair, sid or None, title, kind, subgroup))
+    return out
+
+
 def parse_week(text: str, subjects: Sequence[Subject]) -> tuple[dict[int, Parsed], list[str]]:
     """Расписание на неделю: каждый день с новой строки — «Пн: матан, физ» — или день, а под ним пары."""
     days: dict[int, list[str]] = {}

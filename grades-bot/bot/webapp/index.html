@@ -1358,10 +1358,11 @@ async function load(opts) {
   const seq = ++S.seq;
   try {
     const state = await api("/api/state");
-    const typed = opts.keep ? snapInputs() : null;
+    const typed = opts.keep ? snapInputs() : null, prevToday = S.data && S.data.today;
     if (!setState(state, seq)) return;
     syncLook(S.data.look);
-    if (!S.day) S.day = S.data.today;
+    // наступил новый день: если смотрели «сегодня», показываем новое «сегодня», а не вчера
+    if (!S.day || S.day === prevToday) S.day = S.data.today;
     const first = !S.loaded;
     S.loaded = true; S.loadedDay = new Date().toDateString(); S.loadedAt = Date.now();
     if (first) $("app").classList.add("anim");
@@ -2945,7 +2946,7 @@ const liveBg = (() => {
   const N = { particles: 58, fireflies: 34, snow: 130, liquid: 6, rain: 110, petals: 34, warp: 160 };
   /* «Матрица»: столбики знаков; шаг — раз в ~55 мс, между шагами не перерисовываем */
   const MF = 16, GL = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン0123456789АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЭЮЯ+=<>*";
-  const glyph = () => GL[(Math.random() * GL.length) | 0];
+  const glyph = () => (Math.random() * GL.length) | 0;  // номер символа в атласе glyphs(), не сам символ
   let mAcc = 0, mOx = NaN, mOy = NaN;
   let cv = null, ctx = null, kind = "", parts = [], raf = 0, last = 0, W = 0, H = 0, D = 1, dark = true;
   let col = ["#3e88f7", "#9b5cff"], spr = [], splash = [];
