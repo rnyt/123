@@ -453,7 +453,7 @@ class Slot:
     kind: str = ""  # lab / prac — лабораторная или практическая
     subgroup: int = 0
     title: str = ""  # факультатив: subject_id None, название здесь
-    room: str = ""  # аудитория — если её знают (из файла замен)
+    room: str = ""  # аудитория — если её знают (из файла расписания или замен)
 
 
 def default_start(term: int | None, created: date, previous_holidays_end: date | None = None) -> date:
@@ -514,7 +514,7 @@ class Timetable:
     def planned(self, day: date) -> list[Slot]:
         parity = self.week_parity(day)
         found = [
-            Slot(x.pair, x.subject_id, "plan", x.kind, x.subgroup, x.title)
+            Slot(x.pair, x.subject_id, "plan", x.kind, x.subgroup, x.title, x.room or "")
             for x in self.lessons
             if x.weekday == day.weekday()
             and x.parity in (EVERY, parity)
@@ -560,7 +560,8 @@ class Timetable:
                 # Та же пара, но теперь только у подгруппы (или стала ЛР/ПР) — это тоже замена.
                 regrouped = same and old is not None and bool(c.subgroup) and c.subgroup != old.subgroup
                 status = "plan" if same and not regrouped else "changed"
-                slots.append(Slot(pair, c.subject_id, status, kind, sub, title, c.room))
+                room = c.room or (old.room if same and old else "")  # замена без кабинета — кабинет прежний
+                slots.append(Slot(pair, c.subject_id, status, kind, sub, title, room))
             elif with_cancelled and pair in planned:
                 old = planned[pair]
                 slots.append(Slot(pair, old.subject_id, "cancelled", old.kind, old.subgroup, old.title))

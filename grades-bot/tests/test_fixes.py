@@ -176,3 +176,42 @@ async def test_site_falls_back_to_http(monkeypatch) -> None:
     f = await source.fetch("https://brest.bsut.by/raspis/zamena.pdf")
     assert f.url == "http://brest.bsut.by/raspis/zamena.pdf" and f.data == b"%PDF"
     assert tried == ["https://brest.bsut.by/raspis/zamena.pdf", "http://brest.bsut.by/raspis/zamena.pdf"]
+
+
+def test_grid_reads_rooms() -> None:
+    """В PDF колледжа справа от пары — аудитория; раньше бот её выбрасывал."""
+    from bot.source.grid import EVEN, EVERY, ODD, _cell
+    from bot.source.pdf import Chunk
+
+    one = [Chunk(10, 100, 9, "Эл приборы"), Chunk(80, 92, 9, "325"), Chunk(10, 85, 8, "Левченко А.В.")]
+    assert _cell(one, 102, 24) == [(EVERY, "Эл приборы", "325")]
+    two = [
+        Chunk(10, 100, 9, "ф Осн экон зна"),
+        Chunk(80, 100, 9, "304"),
+        Chunk(10, 88, 9, "ТЭМР"),
+        Chunk(80, 88, 9, "323"),
+    ]
+    assert _cell(two, 102, 24) == [(ODD, "ф Осн экон зна", "304"), (EVEN, "ТЭМР", "323")]
+    gym = [Chunk(10, 100, 9, "ФКиЗ"), Chunk(80, 100, 9, "с/з"), Chunk(10, 86, 8, "Гомончук В.Ф.")]
+    assert _cell(gym, 102, 24) == [(EVERY, "ФКиЗ", "с/з")]
+
+
+async def test_site_rooms_are_saved_and_shown(env) -> None:
+    from bot.source.grid import Item, Week
+    from bot.source.sync import week_rooms
+
+    user, subjects = await _ready(env)
+    sid = subjects["Физика"].id
+    week = Week("А-207б", {0: [Item(1, 0, "Физика", "325"), Item(2, 1, "Физика", "212")]})
+    await env.repo.set_lessons(user, {0: [(1, 0, sid), (2, 1, sid)]}, rooms=week_rooms(week))
+    lessons = {
+        (x.pair, x.parity): x.room for x in await env.repo.list_lessons(user.id, user.semester_id) if x.weekday == 0
+    }
+    assert lessons == {(1, 0): "325", (2, 1): "212"}
+    # расписание стояло без кабинетов — дописываются, пары не меняются
+    await env.repo.set_lessons(user, {0: [(1, 0, sid), (2, 1, sid)]})
+    assert await env.repo.fill_rooms(user, week_rooms(week)) == 2
+    async with TestClient(TestServer(make_app(env.repo, TOKEN))) as http:
+        state = await (await http.get("/api/state", headers=AUTH)).json()
+    mon = next(x for x in state["week"] if x["label"].startswith("Пн"))
+    assert mon["slots"][0]["room"] == "325"

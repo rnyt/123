@@ -283,6 +283,7 @@ class Repo:
         days: dict[int, Sequence[tuple[int, int, int]]],
         kinds: dict[int, dict[tuple[int, ...], tuple[str, int]]] | None = None,
         titles: dict[int, dict[tuple[int, int], str]] | None = None,
+        rooms: dict[int, dict[tuple[int, int], str]] | None = None,
     ) -> int:
         """Заменить пары в указанных днях недели: {день: [(пара, неделя, предмет)]}. Возвращает число пар.
 
@@ -298,19 +299,39 @@ class Repo:
                 )
                 extra = (kinds or {}).get(weekday, {})
                 named = (titles or {}).get(weekday, {})
+                where = (rooms or {}).get(weekday, {})
                 for pair, parity, sid in entries:
                     title = named.get((pair, parity), "") if sid == 0 else ""
                     if sid not in own and not title:
                         continue
                     kind, subgroup = extra.get((pair, parity, sid)) or extra.get((pair, parity), ("", 0))
+                    # «ТОЭ(1)/Эл.приборы(2)» стоят как «каждую неделю» с подгруппой, а в файле — половинки
+                    room = where.get((pair, parity)) or (where.get((pair, subgroup), "") if subgroup else "")
+                    if not room and parity == 0:
+                        room = where.get((pair, 1)) or where.get((pair, 2), "")
                     await db.execute(
                         "INSERT INTO lessons"
-                        " (user_id, semester_id, subject_id, weekday, pair, parity, kind, subgroup, title)"
-                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (user.id, user.semester_id, sid or None, weekday, pair, parity, kind, subgroup, title),
+                        " (user_id, semester_id, subject_id, weekday, pair, parity, kind, subgroup, title, room)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (user.id, user.semester_id, sid or None, weekday, pair, parity, kind, subgroup, title, room),
                     )
                     count += 1
         return count
+
+    async def fill_rooms(self, user: User, rooms: dict[int, dict[tuple[int, int], str]]) -> int:
+        """Дописать аудитории к уже стоящим парам (расписание ставили, когда бот кабинеты ещё не брал)."""
+        changed = 0
+        lessons = await self.list_lessons(user.id, user.semester_id)
+        async with self.tx() as db:
+            for x in lessons:
+                where = rooms.get(x.weekday, {})
+                room = where.get((x.pair, x.parity)) or (where.get((x.pair, x.subgroup), "") if x.subgroup else "")
+                if not room and x.parity == 0:
+                    room = where.get((x.pair, 1)) or where.get((x.pair, 2), "")
+                if room and not x.room:
+                    await db.execute("UPDATE lessons SET room = ? WHERE id = ?", (room, x.id))
+                    changed += 1
+        return changed
 
     async def list_changes(self, uid: int, sem_id: int | None) -> list[Change]:
         rows = await self._all(

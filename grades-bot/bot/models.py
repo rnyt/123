@@ -243,6 +243,7 @@ class Lesson(Row):
     kind: str = ""  # "" — обычная пара, lab — лабораторная, prac — практическая
     subgroup: int = 0  # 0 — вся группа, 1/2 — подгруппа
     title: str = ""  # название факультатива
+    room: str = ""  # аудитория (из файла расписания колледжа)
 
 
 @dataclass(slots=True)

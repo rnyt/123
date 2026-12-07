@@ -862,7 +862,7 @@ async def op_site_preview(repo: Repo, user: User, r: Req, bot: Bot | None) -> st
 @op("site_apply")
 async def op_site_apply(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
     """Поставить расписание: создать недостающие предметы и записать неделю."""
-    from ..source.sync import preview
+    from ..source.sync import preview, week_rooms
 
     user = await repo.ensure_semester(user)
     f, week = await _site_week(r)
@@ -879,7 +879,11 @@ async def op_site_apply(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
     if not days:
         raise ApiError(problems_text(problems) if problems else "Не нашёл пар")
     count = await repo.set_lessons(
-        user, days, {wd: x.kinds for wd, x in parsed.items()}, {wd: x.titles for wd, x in parsed.items()}
+        user,
+        days,
+        {wd: x.kinds for wd, x in parsed.items()},
+        {wd: x.titles for wd, x in parsed.items()},
+        week_rooms(week),
     )
     fields: dict[str, Any] = {"src_url": f.url, "src_group": week.group, "src_hash": f.digest, "src_seen": f.digest}
     user = await repo.update_user(user.id, **fields)

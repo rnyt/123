@@ -42,6 +42,7 @@ class Item:
     pair: int
     parity: int
     name: str
+    room: str = ""  # аудитория справа в ячейке: «325», «с/з»
 
 
 @dataclass(slots=True)
@@ -194,18 +195,31 @@ def _parse_column(col: _Col, nums: list[Frag], lines: list[Chunk]) -> Week:
         bottom = max(nxt + step * 0.25, n.y - step * 0.95)
         cell = [c for c in inside if bottom < c.y <= top and c is not n]
         items = _cell(cell, n.y, step)
-        for parity, name in items:
-            week.days.setdefault(day, []).append(Item(pair, parity, name))
+        for parity, name, room in items:
+            week.days.setdefault(day, []).append(Item(pair, parity, name, room))
     return week
 
 
-def _cell(cell: list[Chunk], top_y: float, step: float) -> list[tuple[int, str]]:
+def _room_text(text: str) -> str:
+    text = re.sub(r"\s+", " ", text.strip()).lower()
+    return "с/з" if text.startswith(("с/з", "с.з", "спорт")) else text
+
+
+def _cell(cell: list[Chunk], top_y: float, step: float) -> list[tuple[int, str, str]]:
+    """Пары ячейки: (неделя, название, аудитория)."""
     subjects: list[Chunk] = []
+    rooms: list[tuple[float, str]] = []
     teacher = False
     for c in sorted(cell, key=lambda c: (-c.y, c.x)):
         text = c.text.strip()
-        if not text or ROOM.match(text) or text.isdigit():
+        if text and ROOM.match(text):
+            rooms.append((c.y, _room_text(text)))
             continue
+        if not text or text.isdigit():
+            continue
+        tail = ROOM_TAIL.search(text)
+        if tail and not is_teacher(ROOM_TAIL.sub("", text)) and ROOM.match(tail.group().replace(" ", "")):
+            rooms.append((c.y, _room_text(tail.group().replace(" ", ""))))
         if is_teacher(ROOM_TAIL.sub("", text)):
             teacher = True
             continue
@@ -218,18 +232,33 @@ def _cell(cell: list[Chunk], top_y: float, step: float) -> list[tuple[int, str]]
     for s in subjects:
         halves = subgroup_halves(s.text)
         if halves:  # подгруппы в одной строке — а не числитель/знаменатель
-            return [(ODD, halves[0]), (EVEN, halves[1])]
-    names = [clean_name(s.text) for s in subjects]
-    names = [n for n in names if n]
-    if not names:
+            both = rooms[0][1].split("/") if rooms else []
+            pick = both if len(both) == 2 else [rooms[0][1], rooms[0][1]] if rooms else ["", ""]
+            return [(ODD, halves[0], pick[0]), (EVEN, halves[1], pick[1])]
+    named = [(s, clean_name(s.text)) for s in subjects]
+    named = [(s, n) for s, n in named if n]
+    if not named:
         return []
-    if len(names) >= 2:
-        return [(ODD, names[0]), (EVEN, names[1])]
-    name = names[0]
-    low = top_y - subjects[0].y > step * 0.3
+    named = named[:2]
+    found = _match_rooms([s for s, _ in named], rooms)
+    if len(named) == 2:
+        return [(ODD, named[0][1], found[0]), (EVEN, named[1][1], found[1])]
+    first, name = named[0]
+    low = top_y - first.y > step * 0.3
     if teacher or is_class_hour(name):
-        return [(EVERY, name)]
-    return [(EVEN if low else ODD, name)]
+        return [(EVERY, name, found[0])]
+    return [(EVEN if low else ODD, name, found[0])]
+
+
+def _match_rooms(subjects: list[Chunk], rooms: list[tuple[float, str]]) -> list[str]:
+    """Каждой аудитории — ближайшая по высоте строка с предметом (одна аудитория — одному предмету)."""
+    out = [""] * len(subjects)
+    for y, room in rooms:
+        free = [i for i in range(len(subjects)) if not out[i]]
+        if free:
+            i = min(free, key=lambda i: abs(subjects[i].y - y))
+            out[i] = room
+    return out
 
 
 def parse_schedule(data: bytes) -> list[Week]:

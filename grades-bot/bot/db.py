@@ -260,6 +260,10 @@ MIGRATIONS: list[str] = [
     UPDATE lessons SET parity = 0 WHERE id IN (SELECT id FROM fix_sub);
     DROP TABLE fix_sub;
     """,
+    # v15: аудитория у пары по расписанию (из файла расписания колледжа).
+    """
+    ALTER TABLE lessons ADD COLUMN room TEXT NOT NULL DEFAULT '';
+    """,
 ]
 
 

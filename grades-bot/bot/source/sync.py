@@ -87,6 +87,11 @@ class Preview:
     pairs: int = 0
 
 
+def week_rooms(week: Week) -> dict[int, dict[tuple[int, int], str]]:
+    """Аудитории из файла расписания: {день: {(пара, неделя): «325»}} — для repo.set_lessons."""
+    return {wd: {(it.pair, it.parity): it.room for it in items if it.room} for wd, items in week.days.items()}
+
+
 def preview(week: Week, subjects: list[Subject]) -> Preview:
     out = Preview(week.group, "")
     rename: dict[str, str] = {}
@@ -112,7 +117,7 @@ def preview(week: Week, subjects: list[Subject]) -> Preview:
                     out.matched.append((base, subject.name))
     renamed = Week(week.group, header=week.header)
     for wd, items in week.days.items():
-        renamed.days[wd] = [type(it)(it.pair, it.parity, rename[it.name]) for it in items]
+        renamed.days[wd] = [type(it)(it.pair, it.parity, rename[it.name], it.room) for it in items]
     out.text = renamed.text()
     out.pairs = week.count
     return out
@@ -380,11 +385,21 @@ async def discover_changes(repo: Repo, user: User, bot: Bot | None, force: bool 
     return await connect_changes(repo, user, f, doc, user.src_group, True, bot)
 
 
+_ROOMS_TRIED: set[tuple[int, str]] = set()
+
+
 async def check_schedule(repo: Repo, user: User) -> bool:
     """Файл расписания на сайте поменялся (новое полугодие)? True — надо сказать пользователю."""
     if not user.src_url:
         return False
     f = await CACHE.get(user.src_url, SCHEDULE_EVERY - 60)
+    tried = (user.id, f.digest)
+    if f.digest == user.src_hash and tried not in _ROOMS_TRIED:
+        _ROOMS_TRIED.add(tried)  # PDF разбираем один раз за запуск, а не каждые 20 минут
+        if not any(x.room for x in await repo.list_lessons(user.id, user.semester_id)):
+            week = source.find_week((await source.load_schedule(f)).weeks, user.src_group or "")
+            if week is not None:  # расписание ставили до того, как бот научился брать кабинеты — допишем
+                await repo.fill_rooms(user, week_rooms(week))
     if f.digest in (user.src_hash, user.src_seen):
         return False
     weeks = (await source.load_schedule(f)).weeks
