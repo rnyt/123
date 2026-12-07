@@ -255,6 +255,15 @@ class Bell:
             return f"{self.start:%H:%M}-{self.brk[0]:%H:%M}/{self.brk[1]:%H:%M}-{self.end:%H:%M}"
         return f"{self.start:%H:%M}-{self.end:%H:%M}"
 
+    def as_dict(self) -> dict[str, str | None]:
+        """Для приложения: a — начало, b — конец, x и y — перемена внутри пары (или None)."""
+        return {
+            "a": f"{self.start:%H:%M}",
+            "b": f"{self.end:%H:%M}",
+            "x": f"{self.brk[0]:%H:%M}" if self.brk else None,
+            "y": f"{self.brk[1]:%H:%M}" if self.brk else None,
+        }
+
 
 def _range(m: re.Match) -> tuple[time, time] | None:
     h1, m1, h2, m2 = (int(x) for x in m.groups())
@@ -264,12 +273,63 @@ def _range(m: re.Match) -> tuple[time, time] | None:
     return (start, end) if start < end else None
 
 
+# Звонки словами, как их пишут в колледже: «I пара: начало первого урока 8:30, конец первого урока 9:15,
+# начало второго урока 9:20, …». Номер пары — римский или обычный («II пара», «2 пара», «2-я пара», «Пара 2»).
+_CLOCK = re.compile(r"(?<![\d:.])(\d{1,2})[ \t]*[:.][ \t]*([0-5]\d)(?![\d])")
+_PAIR_NO = r"(?:viii|vii|vi|iv|v|iii|ii|i|[1-8])"
+_PAIR_MARK = re.compile(
+    rf"(?<![\w]){_PAIR_NO}[ \t]*(?:-?[ао]?я)?[ \t]*[-–.)]?[ \t]*пар[аыу]?(?![\w])"
+    rf"|(?<![\w])пар[аы][ \t]*№?[ \t]*{_PAIR_NO}(?![\w:.])",
+    re.I,
+)
+
+
+def _parse_bell_words(text: str) -> list[Bell] | None:
+    """Звонки, где у каждой пары свой заголовок («I пара», «2 пара»). None — если формат не этот."""
+    text = text.replace("І", "I").replace("і", "i")  # белорусская «І» вместо латинской
+    marks = list(_PAIR_MARK.finditer(text))
+    if not marks:
+        return None
+    cuts = [0, *(m.start() for m in marks), len(text)]
+    chunks = [text[a:b] for a, b in zip(cuts, cuts[1:], strict=False)]
+    # заголовок перед временем («I пара 8:30…») или после него («8:30-10:00 — 1 пара»)
+    for i, m in enumerate(marks):
+        chunks[i + 1] = chunks[i + 1][m.end() - m.start() :]
+    first, last = bool(_CLOCK.search(chunks[0])), bool(_CLOCK.search(chunks[-1]))
+    if first and last:
+        return None
+    blocks = chunks[:-1] if first else chunks[1:]
+    bells: list[Bell] = []
+    for block in blocks:
+        times = []
+        for m in _CLOCK.finditer(block):
+            hour, minute = int(m.group(1)), int(m.group(2))
+            if hour > 23:
+                return None
+            times.append(time(hour, minute))
+        times.sort()  # «8:30–10:05 (перемена 9:15–9:20)» — тоже понятно
+        if len(times) == 2 and times[0] < times[1]:
+            bell = Bell(times[0], times[1])
+        elif len(times) == 4 and times[0] < times[1] <= times[2] < times[3]:
+            bell = Bell(times[0], times[3], (times[1], times[2]))
+        else:
+            return None
+        if bells and bell.start < bells[-1].end:
+            return None
+        bells.append(bell)
+    return bells if 0 < len(bells) <= MAX_PAIRS else None
+
+
 def parse_bell_list(text: str) -> list[Bell] | None:
     """«8:30-10:00, 10:10-11:40» или с переменой внутри пары: «8:30-9:15/9:20-10:05, …».
 
     Пары — через запятую или с новой строки; два часа одной пары — через «/».
+    Понимает и словами: «I пара: начало первого урока 8:30, конец 9:15, начало второго 9:20, конец 10:05».
     None — если не понял или время идёт не по порядку.
     """
+    words = _parse_bell_words(text)
+    if words is not None:
+        return words
     bells: list[Bell] = []
     for token in re.split(r"[,;\n]+", text):
         halves = [list(_RANGE.finditer(h)) for h in token.split("/")]

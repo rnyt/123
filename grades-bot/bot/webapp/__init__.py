@@ -325,15 +325,7 @@ def _plan_info(table, views, user: User) -> dict[str, Any]:
         "has": bool(table and table.lessons),
         "days": days,
         "bells": ", ".join(b.text() for b in bells),
-        "bell_list": [
-            {
-                "a": f"{b.start:%H:%M}",
-                "b": f"{b.end:%H:%M}",
-                "x": f"{b.brk[0]:%H:%M}" if b.brk else None,
-                "y": f"{b.brk[1]:%H:%M}" if b.brk else None,
-            }
-            for b in bells
-        ],
+        "bell_list": [b.as_dict() for b in bells],
         "custom_bells": bool(user.bells),
         "parity_used": bool(table and any(x.parity in (ODD, EVEN) for x in table.lessons)),
     }

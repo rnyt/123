@@ -361,3 +361,24 @@ async def test_works_tracker_done(env) -> None:
     await env.repo.set_work_done(user, work.id, False)
     work = await env.repo.get_work(user, work.id)
     assert not work.passed and not work.done and work.status_icon == "⏳"
+
+
+async def test_bells_parse_without_saving(env) -> None:
+    """«Вставить текстом» в звонках: сервер разбирает текст и ничего не сохраняет, пока не нажмёшь «Сохранить»."""
+    await _ready(env)
+    app = make_app(env.repo, TOKEN)
+    tma = {"Authorization": "tma " + init_data()}
+    async with TestClient(TestServer(app)) as http:
+        res = await http.post(
+            "/api/do",
+            headers=tma,
+            json={"op": "bells_parse", "text": "I пара 8:30-9:15, 9:20-10:05\nII пара 10:15-11:50"},
+        )
+        body = await res.json()
+        assert body["data"]["bell_list"] == [
+            {"a": "08:30", "b": "10:05", "x": "09:15", "y": "09:20"},
+            {"a": "10:15", "b": "11:50", "x": None, "y": None},
+        ]
+        assert body["state"]["plan"]["custom_bells"] is False
+        res = await http.post("/api/do", headers=tma, json={"op": "bells_parse", "text": "что-то непонятное"})
+        assert res.status == 400 and "Не понял" in (await res.json())["error"]

@@ -715,3 +715,49 @@ def test_bells_with_break_inside_pair() -> None:
     assert parse_bell_list("8:30-9:15/9:10-10:05") is None  # второй час раньше конца первого
     assert parse_bell_list("8:30-10:05, 10:00-11:30") is None  # пары налезают
     assert parse_bell_list("8:00-9:30 9:40-11:10") == [Bell(time(8, 0), time(9, 30)), Bell(time(9, 40), time(11, 10))]
+
+
+def test_bells_written_in_words() -> None:
+    """Звонки как их пишут в колледже: у каждой пары заголовок, время уроков — словами."""
+    from bot.schedule import Bell, parse_bell_list
+
+    text = """I пара
+начало первого урока 8:30
+конец первого урока 9:15
+начало второго урока 9 : 20
+конец второго урока 10.05
+
+II пара
+начало первого урока : 10:15
+конец первого урока : 11:00
+начало второго урока : 11:05
+конец второго урока : 11:50
+III пара 12:35-13:20/13:25-14:10"""
+    assert parse_bell_list(text) == [
+        Bell(time(8, 30), time(10, 5), (time(9, 15), time(9, 20))),
+        Bell(time(10, 15), time(11, 50), (time(11, 0), time(11, 5))),
+        Bell(time(12, 35), time(14, 10), (time(13, 20), time(13, 25))),
+    ]
+    # белорусская «І», «2-я пара», «Пара 3», пара без перемены
+    assert parse_bell_list("І пара 8:00-9:30\n2-я пара 9:40 – 11:10\nПара 3: 11:30-13:00") == [
+        Bell(time(8, 0), time(9, 30)),
+        Bell(time(9, 40), time(11, 10)),
+        Bell(time(11, 30), time(13, 0)),
+    ]
+    # перемена в скобках — время по порядку не обязательно
+    assert parse_bell_list("1 пара 8:30–10:05 (перемена 9:15–9:20)") == [
+        Bell(time(8, 30), time(10, 5), (time(9, 15), time(9, 20)))
+    ]
+    # номер после времени
+    assert parse_bell_list("8:30-10:00 — 1 пара, 10:10-11:40 — 2 пара") == [
+        Bell(time(8, 30), time(10, 0)),
+        Bell(time(10, 10), time(11, 40)),
+    ]
+    # всё через запятую — одной пары с переменой не получится сломать
+    assert parse_bell_list("I пара: 8:30-9:15, 9:20-10:05, II пара: 10:15-11:00, 11:05-11:50") == [
+        Bell(time(8, 30), time(10, 5), (time(9, 15), time(9, 20))),
+        Bell(time(10, 15), time(11, 50), (time(11, 0), time(11, 5))),
+    ]
+    assert parse_bell_list("I пара 8:30 9:15 9:20") is None  # три времени — непонятно
+    assert parse_bell_list("I пара 9:30-10:00\nII пара 9:40-11:00") is None  # налезают
+    assert parse_bell_list("8:00-9:30, 9:40-11:10") == [Bell(time(8, 0), time(9, 30)), Bell(time(9, 40), time(11, 10))]

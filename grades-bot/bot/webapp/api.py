@@ -487,6 +487,19 @@ async def op_bells(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
     return f"🔔 Сохранил звонки — пар: {len(bells)}"
 
 
+@op("bells_parse")
+async def op_bells_parse(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
+    """Разобрать звонки из текста (как в колледже пишут) — без сохранения: приложение покажет, что поняло."""
+    bells = parse_bell_list(r.text("text", ""))
+    if bells is None:
+        raise ApiError(
+            "Не понял время. Пиши каждую пару с номером: «I пара 8:30–9:15, 9:20–10:05» "
+            "или «1 пара: начало 8:30, конец 10:05» — до 8 пар, по порядку"
+        )
+    r.body["_data"] = {"bell_list": [b.as_dict() for b in bells]}
+    return f"🔔 Понял пар: {len(bells)} — проверь и нажми «Сохранить»"
+
+
 @op("study_start")
 async def op_study_start(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
     text = r.text("text", "")
