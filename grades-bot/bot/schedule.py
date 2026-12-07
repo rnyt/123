@@ -384,6 +384,46 @@ def load_bells(value: str | None) -> tuple[tuple[time, time], ...]:
     return tuple((b.start, b.end) for b in load_bell_list(value))
 
 
+# Классный / кураторский / информационный час идёт один урок, а не всю пару.
+_HALF_BY_DEFAULT = re.compile(r"(?<![а-яё])час(?![а-яё])", re.I)
+
+
+def load_halves(value: str | None) -> dict[str, bool]:
+    """Какие факультативы «полпары»: {название в нижнем регистре: да/нет} — то, что человек переключил."""
+    import json
+
+    try:
+        data = json.loads(value) if value else {}
+    except ValueError:
+        return {}
+    return {str(k): bool(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+
+def dump_halves(halves: dict[str, bool]) -> str | None:
+    import json
+
+    return json.dumps(halves, ensure_ascii=False, sort_keys=True) if halves else None
+
+
+def half_key(title: str) -> str:
+    return " ".join(title.lower().replace("ё", "е").split())
+
+
+def is_half_title(title: str, halves: dict[str, bool]) -> bool:
+    key = half_key(title)
+    return halves.get(key, bool(_HALF_BY_DEFAULT.search(key)))
+
+
+def half_span(bell: Bell) -> tuple[time, time]:
+    """Первый урок пары: до перемены внутри пары, а если её нет — первая половина."""
+    if bell.brk:
+        return bell.start, bell.brk[0]
+    a = bell.start.hour * 60 + bell.start.minute
+    b = bell.end.hour * 60 + bell.end.minute
+    m = a + (b - a) // 2
+    return bell.start, time(m // 60, m % 60)
+
+
 def fmt_bell(bells: Sequence[tuple[time, time]], pair: int) -> str:
     if 1 <= pair <= len(bells):
         a, b = bells[pair - 1]
@@ -478,6 +518,25 @@ class Timetable:
     holidays: tuple[date, date] | None = None
     practices: Sequence[tuple[date, date, int]] = ()  # (с, по, предмет-практика): пар в эти дни нет
     subgroup: int = 0  # моя подгруппа: пары другой подгруппы не показываем и не считаем
+    bell_list: Sequence[Bell] = ()  # звонки с переменами внутри пары (для «полпары»)
+    halves: dict[str, bool] = field(default_factory=dict)  # факультативы «полпары», что переключили
+
+    def is_half(self, s: Slot) -> bool:
+        """Факультатив идёт полпары (один урок)?"""
+        return s.subject_id is None and bool(s.title) and is_half_title(s.title, self.halves)
+
+    def slot_bell(self, s: Slot) -> tuple[time, time] | None:
+        if not 1 <= s.pair <= len(self.bells):
+            return None
+        a, b = self.bells[s.pair - 1]
+        if not self.is_half(s):
+            return a, b
+        bell = self.bell_list[s.pair - 1] if s.pair <= len(self.bell_list) else Bell(a, b)
+        return half_span(bell)
+
+    def slot_time(self, s: Slot) -> str:
+        span = self.slot_bell(s)
+        return f"{span[0]:%H:%M}–{span[1]:%H:%M}" if span else "—"
 
     def practice_on(self, day: date) -> tuple[date, date, int] | None:
         return next((p for p in self.practices if p[0] <= day <= p[1]), None)

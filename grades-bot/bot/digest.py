@@ -17,7 +17,7 @@ from . import screens
 from .logic import Overview, display_name, parse_hhmm, plural, short_list
 from .models import User
 from .plan_text import now_local
-from .schedule import KIND_LABEL, WEEKDAYS, Timetable, fmt_bell, slot_name
+from .schedule import KIND_LABEL, WEEKDAYS, Timetable, slot_name
 from .screens import esc
 
 if TYPE_CHECKING:
@@ -46,7 +46,7 @@ def digest_text(user: User, table: Timetable, views: list, day: date) -> str | N
     lines.append("")
     for s in slots:
         name = esc(slot_name(names, s.subject_id, s.title))
-        time = fmt_bell(table.bells, s.pair)
+        time = table.slot_time(s)
         kind = f" · {KIND_LABEL[s.kind]}" + (f" ({s.subgroup} подгр.)" if s.subgroup else "") if s.kind else ""
         room = f" · ауд. {esc(s.room)}" if s.room else ""
         if s.status == "cancelled":

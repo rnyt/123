@@ -511,6 +511,20 @@ async def op_bells(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
     return f"🔔 Сохранил звонки — пар: {len(bells)}"
 
 
+@op("half")
+async def op_half(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
+    """Факультатив идёт полпары (один урок) или всю пару."""
+    from ..schedule import dump_halves, half_key, load_halves
+
+    title = r.text("title")
+    if not title:
+        raise ApiError("Не хватает данных")
+    halves = load_halves(user.half_titles)
+    halves[half_key(title)] = r.bool("on")
+    await repo.update_user(user.id, half_titles=dump_halves(halves))
+    return f"⏱ {title} — " + ("полпары (один урок)" if r.bool("on") else "вся пара")
+
+
 @op("bells_parse")
 async def op_bells_parse(repo: Repo, user: User, r: Req, bot: Bot | None) -> str:
     """Разобрать звонки из текста (как в колледже пишут) — без сохранения: приложение покажет, что поняло."""

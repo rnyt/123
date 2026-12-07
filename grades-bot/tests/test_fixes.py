@@ -215,3 +215,31 @@ async def test_site_rooms_are_saved_and_shown(env) -> None:
         state = await (await http.get("/api/state", headers=AUTH)).json()
     mon = next(x for x in state["week"] if x["label"].startswith("Пн"))
     assert mon["slots"][0]["room"] == "325"
+
+
+async def test_class_hour_is_half_a_pair(env) -> None:
+    """Классный / информационный час идёт один урок — время пары в расписании короче; можно переключить."""
+    from bot.schedule import Bell, half_span, is_half_title
+
+    assert is_half_title("Информационный час", {}) and is_half_title("Кураторский час", {})
+    assert not is_half_title("Робототехника", {}) and not is_half_title("Часовое дело", {})
+    assert is_half_title("Робототехника", {"робототехника": True})
+    from datetime import time
+
+    assert half_span(Bell(time(16, 5), time(17, 35))) == (time(16, 5), time(16, 50))
+    assert half_span(Bell(time(8, 30), time(10, 5), (time(9, 15), time(9, 20)))) == (time(8, 30), time(9, 15))
+
+    user, _ = await _ready(env)
+    async with TestClient(TestServer(make_app(env.repo, TOKEN))) as http:
+        await _do(http, op="bells", text="8:30-9:15/9:20-10:05, 10:15-11:00/11:05-11:50")
+        status, answer = await _do(http, op="day", weekday=0, text="матан, ф Информационный час")
+        assert status == 200, answer
+        state = await (await http.get("/api/state", headers=AUTH)).json()
+        mon = next(x for x in state["week"] if x["label"].startswith("Пн"))
+        hour = next(s for s in mon["slots"] if s["pair"] == 2)
+        assert hour["time"] == "10:15–11:00" and hour["half"] and hour["brk"] == ""
+        assert state["plan"]["electives"] == [{"title": "Информационный час", "half": True}]
+        status, answer = await _do(http, op="half", title="Информационный час", on=False)
+        mon = next(x for x in answer["state"]["week"] if x["label"].startswith("Пн"))
+        hour = next(s for s in mon["slots"] if s["pair"] == 2)
+        assert hour["time"] == "10:15–11:50" and not hour["half"]

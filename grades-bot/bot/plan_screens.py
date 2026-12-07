@@ -70,7 +70,7 @@ def _slot_line(table: Timetable, names: dict[int, str], s: Slot) -> str:
     name = esc(slot_name(names, s.subject_id, s.title)) + kind_tag(s.kind, s.subgroup)
     if s.room and status != "cancelled":
         name += f" · ауд. {esc(s.room)}"
-    when = fmt_bell(table.bells, pair)
+    when = table.slot_time(s)
     if status == "changed":
         return f"{pair}. {when} · 🔁 <b>{name}</b> <i>(замена)</i>"
     if status == "cancelled":

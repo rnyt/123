@@ -2132,7 +2132,16 @@ function scheduleSettings(d) {
       ${row("🔔 Звонки", d.plan.custom_bells ? (d.plan.bell_list.some((b) => b.x) ? "с переменами" : "своё") : "стандартное", "openBells()")}
       ${row("📅 Начало занятий", esc(d.sem.study_start || "—"), "openStart()")}
     </div>
-    <div class="field"><span>👥 Моя подгруппа на лабораторных</span>${seg([[0, "Не делимся"], [1, "1-я"], [2, "2-я"]], sub, "act('subgroup',{value:$})")}</div>`;
+    <div class="field"><span>👥 Моя подгруппа на лабораторных</span>${seg([[0, "Не делимся"], [1, "1-я"], [2, "2-я"]], sub, "act('subgroup',{value:$})")}</div>
+    ${halfBlock(d)}`;
+}
+/* Классный / информационный час и т. п. идут один урок, а не всю пару — время в расписании короче. */
+function halfBlock(d) {
+  const list = d.plan.electives || [];
+  if (!list.length) return "";
+  return `<div class="section">⏱ Факультативы на полпары</div>
+    <div class="help" style="margin:-4px 0 8px">Включено — идёт только первый урок пары (например, 16:05–16:50). Классный и информационный час включены сами.</div>
+    <div class="list">${list.map((e, i) => `<div class="item"><span class="grow">✨ ${esc(e.title)}</span><span class="val small muted" style="margin-right:8px">${e.half ? "полпары" : "вся пара"}</span>${toggle(e.half, `act('half',{title:S.data.plan.electives[${i}].title,on:${!e.half}})`)}</div>`).join("")}</div>`;
 }
 
 const FORMAT_HELP = `<div class="help">• пары по порядку через запятую, <code>-</code> — окно<br>

@@ -23,7 +23,7 @@ from ..logic import Overview, display_name
 from ..look import load as load_look
 from ..models import PRACTICE_LABEL, User
 from ..plan_text import now_local, practice_phase
-from ..schedule import EVEN, KIND_LABEL, ODD, PARITY_LABEL, WEEKDAYS, fmt_bell, progress, slot_name, week_of
+from ..schedule import EVEN, KIND_LABEL, ODD, PARITY_LABEL, WEEKDAYS, progress, slot_name, week_of
 from ..screens import TZ_CHOICES, phase_line, value_label
 from ..stipend import compute as compute_stipend
 
@@ -199,8 +199,9 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
                 slots.append(
                     {
                         "pair": s.pair,
-                        "time": fmt_bell(table.bells, s.pair),
-                        "brk": brks.get(s.pair, ""),
+                        "time": table.slot_time(s),
+                        "brk": "" if table.is_half(s) else brks.get(s.pair, ""),
+                        "half": table.is_half(s),
                         "name": slot_name(names, s.subject_id, s.title) if s.subject_id or s.title else "Нет пары",
                         "elective": s.subject_id is None and bool(s.title),
                         "status": s.status,
@@ -305,7 +306,7 @@ def _goal(v) -> str | None:
 
 def _plan_info(table, views, user: User) -> dict[str, Any]:
     """Расписание для правки: текст по дням (его можно отправить обратно), время пар, недели."""
-    from ..schedule import EVERY, load_bell_list
+    from ..schedule import EVERY, is_half_title, load_bell_list, load_halves
 
     names = {v.id: (v.short or display_name(v.name)) for v in views}
     days = []
@@ -335,6 +336,11 @@ def _plan_info(table, views, user: User) -> dict[str, Any]:
         "bells": ", ".join(b.text() for b in bells),
         "bell_list": [b.as_dict() for b in bells],
         "custom_bells": bool(user.bells),
+        # факультативы из расписания и идут ли они полпары (переключается в настройках расписания)
+        "electives": [
+            {"title": t, "half": is_half_title(t, load_halves(user.half_titles))}
+            for t in sorted({x.title for x in (table.lessons if table else []) if x.subject_id is None and x.title})
+        ],
         "parity_used": bool(table and any(x.parity in (ODD, EVEN) for x in table.lessons)),
     }
 

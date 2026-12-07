@@ -25,7 +25,7 @@ from .logic import (
     parse_subject_entry,
 )
 from .models import WORK_KINDS, Change, Grade, Lesson, Semester, Subject, User, Work
-from .schedule import Timetable, default_start, load_bells
+from .schedule import Timetable, default_start, load_bell_list, load_bells, load_halves
 
 _USER_FIELDS = {
     "name", "username", "onboarded", "scale", "pass_mark", "semester_id", "remind_every", "remind_time",
@@ -33,6 +33,7 @@ _USER_FIELDS = {
     "last_reminded_at", "snooze_until", "blocked", "final_mode", "calc_mode", "bells", "subgroup",
     "src_url", "src_group", "src_hash", "src_seen", "chg_url", "chg_auto", "chg_seen",
     "digest_on", "digest_time", "digest_seen", "stip_base", "stip_rules", "web_key", "look",
+    "half_titles",
 }  # fmt: skip
 _SEMESTER_FIELDS = {
     "title", "course", "term", "session_start", "session_end", "holidays_start", "holidays_end",
@@ -420,6 +421,8 @@ class Repo:
             changes=Timetable.group_changes(changes),
             start=await self.study_start(user, semester),
             bells=load_bells(user.bells),
+            bell_list=load_bell_list(user.bells),
+            halves=load_halves(user.half_titles),
             flip=semester.week_flip,
             subgroup=user.subgroup,
             session=_range(semester.session_start, semester.session_end),

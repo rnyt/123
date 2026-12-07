@@ -264,6 +264,10 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE lessons ADD COLUMN room TEXT NOT NULL DEFAULT '';
     """,
+    # v16: факультативы «полпары» (классный / информационный час идут один урок, а не всю пару).
+    """
+    ALTER TABLE users ADD COLUMN half_titles TEXT;  -- JSON {название: true/false}; нет — по умолчанию
+    """,
 ]
 
 
