@@ -120,24 +120,37 @@ async def fetch(url: str, session: aiohttp.ClientSession | None = None) -> Fetch
         trust_env=True,
     )
     try:
-        async with session.get(url, allow_redirects=True) as resp:
-            if resp.status == 404:
-                raise SourceError("По ссылке ничего нет (404) — файл могли переименовать")
-            if resp.status >= 400:
-                raise SourceError(f"Сайт ответил ошибкой {resp.status}")
-            if (resp.content_length or 0) > MAX_BYTES:
-                raise SourceError("Файл слишком большой")
-            data = b""
-            async for chunk in resp.content.iter_chunked(65536):
-                data += chunk
-                if len(data) > MAX_BYTES:
-                    raise SourceError("Файл слишком большой")
-            return Fetched(str(resp.url), data, resp.headers.get("Content-Type", "").lower())
+        try:
+            return await _get(session, url)
+        except (aiohttp.ClientError, TimeoutError) as exc:
+            if not url.lower().startswith("https://"):
+                raise
+            # Браузер открывает, а бот — нет: у сайтов колледжей часто неполная цепочка сертификата
+            # (браузер её достраивает сам) или https работает через раз. Файлы открытые — пробуем по http.
+            log.warning("Не открылся %s (%s: %s) — пробую по http", url, type(exc).__name__, exc)
+            return await _get(session, "http://" + url[len("https://") :])
     except (aiohttp.ClientError, TimeoutError) as exc:
+        log.warning("Не открылся %s: %s: %s", url, type(exc).__name__, exc)
         raise SourceError("Не получилось открыть сайт — проверь ссылку или попробуй позже") from exc
     finally:
         if own:
             await session.close()
+
+
+async def _get(session: aiohttp.ClientSession, url: str) -> Fetched:
+    async with session.get(url, allow_redirects=True) as resp:
+        if resp.status == 404:
+            raise SourceError("По ссылке ничего нет (404) — файл могли переименовать")
+        if resp.status >= 400:
+            raise SourceError(f"Сайт ответил ошибкой {resp.status}")
+        if (resp.content_length or 0) > MAX_BYTES:
+            raise SourceError("Файл слишком большой")
+        data = b""
+        async for chunk in resp.content.iter_chunked(65536):
+            data += chunk
+            if len(data) > MAX_BYTES:
+                raise SourceError("Файл слишком большой")
+        return Fetched(str(resp.url), data, resp.headers.get("Content-Type", "").lower())
 
 
 def _page_links(f: Fetched) -> list[tuple[str, str]]:

@@ -156,3 +156,23 @@ async def test_chat_menu_refresh_is_background_and_merged(env, monkeypatch) -> N
         await _do(http, op="look", look={"mode": "dark"})  # оформление меню в чате не меняет
         await asyncio.sleep(0.2)
         assert edits == [user.panel_msg_id]
+
+
+async def test_site_falls_back_to_http(monkeypatch) -> None:
+    """Сайт колледжа открывается в браузере, а бот не может (сертификат) — берём тот же файл по http."""
+    import aiohttp
+
+    from bot import source
+
+    tried: list[str] = []
+
+    async def fake_get(session, url):
+        tried.append(url)
+        if url.startswith("https://"):
+            raise aiohttp.ClientConnectionError("certificate verify failed")
+        return source.Fetched(url, b"%PDF", "application/pdf")
+
+    monkeypatch.setattr(source, "_get", fake_get)
+    f = await source.fetch("https://brest.bsut.by/raspis/zamena.pdf")
+    assert f.url == "http://brest.bsut.by/raspis/zamena.pdf" and f.data == b"%PDF"
+    assert tried == ["https://brest.bsut.by/raspis/zamena.pdf", "http://brest.bsut.by/raspis/zamena.pdf"]
