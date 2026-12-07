@@ -474,6 +474,20 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
         body = (icons_dir / f"{icon_name(request)}-180.png").read_bytes()
         return web.Response(body=body, content_type="image/png", headers={"Cache-Control": "max-age=86400"})
 
+    # Шрифты оформления («Рукописный», «Широкий», «Пиксельный», круглый для Android) — лежат рядом со страницей,
+    # грузятся только когда выбраны. Имя без точек и слешей — выйти из папки нельзя.
+    fonts = {p.stem: p for p in PAGE.with_name("fonts").glob("*.woff2")}
+
+    async def font_file(request: web.Request) -> web.Response:
+        path = fonts.get(request.match_info["name"])
+        if path is None:
+            raise web.HTTPNotFound()
+        return web.Response(
+            body=path.read_bytes(),
+            content_type="font/woff2",
+            headers={"Cache-Control": "max-age=31536000, immutable"},
+        )
+
     async def state(request: web.Request) -> web.Response:
         user = await auth(request)
         return web.json_response(await build_state(repo, user))
@@ -571,6 +585,7 @@ def make_app(repo: Repo, token: str, access: Access | None = None, bot: Bot | No
     app.router.add_get("/manifest.webmanifest", manifest_view)
     app.router.add_get(r"/icons/{name:[a-z]+}-{size:\d+}.png", icon_file)
     app.router.add_get("/apple-touch-icon.png", touch_icon)
+    app.router.add_get(r"/fonts/{name:[a-z0-9-]+}.woff2", font_file)
     app.router.add_get("/api/state", state)
     app.router.add_post("/api/grades", add)
     app.router.add_post("/api/undo", undo)

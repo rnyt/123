@@ -382,3 +382,34 @@ async def test_bells_parse_without_saving(env) -> None:
         assert body["state"]["plan"]["custom_bells"] is False
         res = await http.post("/api/do", headers=tma, json={"op": "bells_parse", "text": "что-то непонятное"})
         assert res.status == 400 and "Не понял" in (await res.json())["error"]
+
+
+def test_look_more_styles() -> None:
+    """Новые палитры, шапки, карточки, фоны, шрифты, переходы и меню «Остров» сохраняются; выдуманное — нет."""
+    from bot.look import clean
+
+    look = {"mode": "tintdark", "bg": "synth", "hero": "brutal", "card": "pixel", "family": "pixel", "anim": "rise",
+            "nav": "island"}  # fmt: skip
+    assert clean(look) == look
+    assert (
+        clean({"mode": "cream", "bg": "notebook", "hero": "holo", "card": "clay", "family": "hand"})["bg"] == "notebook"
+    )
+    assert clean({"mode": "neon", "bg": "topo", "card": "glassy", "family": "comic", "nav": "dock"}) == {}
+
+
+async def test_fonts_are_served(env) -> None:
+    """Шрифты оформления отдаются со страницы и кэшируются надолго; все, что упомянуты на странице, — на месте."""
+    import re
+
+    from bot.webapp import PAGE
+
+    names = set(re.findall(r"url\(/fonts/([a-z0-9-]+)\.woff2\)", PAGE.read_text(encoding="utf-8")))
+    assert len(names) >= 8
+    app = make_app(env.repo, TOKEN)
+    async with TestClient(TestServer(app)) as http:
+        for name in names:
+            font = await http.get(f"/fonts/{name}.woff2")
+            assert font.status == 200 and font.content_type == "font/woff2", name
+            assert (await font.read()).startswith(b"wOF2") and "immutable" in font.headers["Cache-Control"]
+        assert (await http.get("/fonts/nope.woff2")).status == 404
+        assert (await http.get("/fonts/OFL.txt")).status == 404

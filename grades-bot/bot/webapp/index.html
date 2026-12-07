@@ -39,24 +39,37 @@ function accentColors() {
   const a = ACCENTS[LOOK.accent] && ACCENTS[LOOK.accent][1] ? ACCENTS[LOOK.accent] : ACCENTS.blue;
   return [a[1], a[2], "#ffffff"];
 }
+/* Смешать два цвета #rrggbb: t — доля первого. */
+function mixHex(a, b, t) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const ch = (s) => Math.round(((pa >> s) & 255) * t + ((pb >> s) & 255) * (1 - t));
+  return "#" + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+}
+/* Палитры поверх светлой/тёмной: своя гамма фона, карточек и текста. «Цветные» берут оттенок из цвета приложения. */
+const PALS = { cream: "light", navy: "dark", mocha: "dark", tint: "light", tintdark: "dark" };
+const TINTS = { tint: [[.09, "#f3f4f8"], [.035, "#ffffff"], [.14, "#15161b"], [.26, "#868b96"]],
+  tintdark: [[.13, "#07080b"], [.14, "#121318"], [.04, "#f1f2f6"], [.3, "#8d939c"]] };
 function applyLook(animate) {
   const root = document.documentElement, w = window.Telegram && Telegram.WebApp;
   let mode = LOOK.mode;
   if (mode === "tg" && !IN_TG) mode = "auto";
   const sysDark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches;
-  const theme = mode === "tg" ? (w && w.colorScheme === "dark" ? "dark" : "light") : mode === "auto" ? (sysDark ? "dark" : "light") : mode;
+  const theme = mode === "tg" ? (w && w.colorScheme === "dark" ? "dark" : "light") : mode === "auto" ? (sysDark ? "dark" : "light") : PALS[mode] || mode;
   if (animate && LOOK.motion !== "off") {
     root.classList.add("theming");
     clearTimeout(applyLook.t);
     applyLook.t = setTimeout(() => root.classList.remove("theming"), 650);
   }
   root.dataset.theme = theme;
+  if (PALS[mode]) root.dataset.pal = mode; else delete root.dataset.pal;
   if (mode === "tg") root.dataset.src = "tg"; else delete root.dataset.src;
   for (const k of ["bg", "hero", "card", "radius", "font", "family", "motion", "anim", "density", "nav"]) root.dataset[k] = LOOK[k];
   if (LOOK.bg === "photo" && !LOOK.photo) root.dataset.bg = "glow";
   root.style.setProperty("--photo", LOOK.photo ? 'url("' + LOOK.photo + '")' : "none");
   const [a1, a2, at] = accentColors();
   root.style.setProperty("--accent", a1); root.style.setProperty("--accent2", a2); root.style.setProperty("--accent-text", at);
+  const tint = /^#[0-9a-f]{6}$/i.test(a1) && TINTS[mode];
+  ["--bg", "--card", "--text", "--hint"].forEach((v, i) => { if (tint) root.style.setProperty(v, mixHex(a1, tint[i][1], tint[i][0])); else root.style.removeProperty(v); });
   const icon = LOOK.icon || "bars";
   for (const [sel, href] of [['link[rel="apple-touch-icon"]', "/icons/" + icon + "-180.png"], ['link[rel="manifest"]', "/manifest.webmanifest?icon=" + icon]]) {
     const el = document.querySelector(sel);
@@ -207,13 +220,13 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .tabs button.on { color: var(--text); }
 /* плашка выбранной вкладки переезжает, а не прыгает */
 .tabs .ind { position: absolute; top: 8px; bottom: 8px; left: 16px; width: calc((100% - 44px) / 4); border-radius: 12px; background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 12px -4px rgba(0,0,0,.12); transform: translateX(calc(var(--i, 0) * (100% + 4px))); transition: transform .38s cubic-bezier(.3,1.25,.5,1); }
-.view.from-right { animation: inR .34s cubic-bezier(.2,.8,.2,1) both; }
-.view.from-left { animation: inL .34s cubic-bezier(.2,.8,.2,1) both; }
-:root[data-anim="fade"] .view.from-right, :root[data-anim="fade"] .view.from-left { animation: vFade .4s ease both; }
-:root[data-anim="zoom"] .view.from-right, :root[data-anim="zoom"] .view.from-left { animation: vZoom .45s var(--ease) both; }
-:root[data-anim="bounce"] .view.from-right { animation: vBounceR .6s var(--spring) both; }
-:root[data-anim="bounce"] .view.from-left { animation: vBounceL .6s var(--spring) both; }
-:root[data-anim="flip"] .view.from-right, :root[data-anim="flip"] .view.from-left { animation: vFlip .55s var(--ease) both; transform-origin: 50% 0; }
+.view.from-right { animation: inR .34s cubic-bezier(.2,.8,.2,1) backwards; }
+.view.from-left { animation: inL .34s cubic-bezier(.2,.8,.2,1) backwards; }
+:root[data-anim="fade"] .view.from-right, :root[data-anim="fade"] .view.from-left { animation: vFade .4s ease backwards; }
+:root[data-anim="zoom"] .view.from-right, :root[data-anim="zoom"] .view.from-left { animation: vZoom .45s var(--ease) backwards; }
+:root[data-anim="bounce"] .view.from-right { animation: vBounceR .6s var(--spring) backwards; }
+:root[data-anim="bounce"] .view.from-left { animation: vBounceL .6s var(--spring) backwards; }
+:root[data-anim="flip"] .view.from-right, :root[data-anim="flip"] .view.from-left { animation: vFlip .55s var(--ease) backwards; transform-origin: 50% 0; }
 @keyframes vFade { from { opacity: 0; } }
 @keyframes vZoom { from { opacity: 0; transform: scale(.94); filter: blur(4px); } }
 @keyframes vBounceR { from { opacity: 0; transform: translateX(60px) scale(.96); } }
@@ -231,9 +244,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .section::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); flex: none; align-self: flex-start; margin-top: 5px; margin-top: calc(.6lh - 3px); }
 .card { background: var(--card); border-radius: var(--r); padding: var(--pad); margin-bottom: var(--gap); box-shadow: var(--lift); }
 /* карточки «выезжают» только при открытии приложения — не после каждого нажатия */
-#app.anim .card, #app.anim .list, #app.anim .section { animation: rise .55s var(--ease) both; }
+#app.anim .card, #app.anim .list, #app.anim .section { animation: rise .55s var(--ease) backwards; }
 #app.anim .view > :nth-child(1) { animation-delay: .04s; } #app.anim .view > :nth-child(2) { animation-delay: .08s; } #app.anim .view > :nth-child(3) { animation-delay: .12s; } #app.anim .view > :nth-child(4) { animation-delay: .16s; } #app.anim .view > :nth-child(5) { animation-delay: .2s; } #app.anim .view > :nth-child(n+6) { animation-delay: .24s; }
-#app.anim .hero { animation: heroIn .7s var(--ease) both; }
+#app.anim .hero { animation: heroIn .7s var(--ease) backwards; }
 @keyframes heroIn { from { opacity: 0; transform: translateY(-8px) scale(.97); filter: blur(6px); } }
 @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.98); filter: blur(3px); } }
 /* смена вкладки: карточки поднимаются одна за другой */
@@ -311,8 +324,8 @@ button.card.subj::before { content: ""; position: absolute; left: 0; top: 12px; 
 .day .dots { display: flex; justify-content: center; gap: 2.5px; height: 4px; margin-top: 5px; }
 .day .dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .4; }
 .day.on .dots i { opacity: .9; }
-#dayBox.from-right { animation: inR .4s var(--out) both; }
-#dayBox.from-left { animation: inL .4s var(--out) both; }
+#dayBox.from-right { animation: inR .4s var(--out) backwards; }
+#dayBox.from-left { animation: inL .4s var(--out) backwards; }
 .parity { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 20px; background: var(--soft); color: var(--accent); font-weight: 600; font-size: 13px; }
 /* пары дня — лента: линия проходит через номера пар, прошедшая часть — цветом приложения */
 .timeline { padding-top: 10px; padding-bottom: 8px; }
@@ -362,7 +375,7 @@ button.card.subj::before { content: ""; position: absolute; left: 0; top: 12px; 
 .veil { position: fixed; inset: 0; background: rgba(0,0,0,.38); opacity: 0; pointer-events: none; transition: opacity .4s; z-index: 20; }
 .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; background: var(--card); border-radius: var(--rh) var(--rh) 0 0; padding: 10px 16px calc(18px + var(--safe-b)); transform: translateY(105%); visibility: hidden; transition: transform .45s var(--ease), visibility 0s .45s; max-height: 88vh; overflow-y: auto; overscroll-behavior: contain;
   box-shadow: 0 -10px 40px -12px rgba(0,0,0,.35), 0 90px 0 0 var(--card); }
-.sheet-body.swap { animation: swap .3s var(--out) both; }
+.sheet-body.swap { animation: swap .3s var(--out) backwards; }
 /* окно открылось — содержимое выезжает следом, по очереди */
 .sheet-body.enter > * { animation: up .55s var(--out) backwards; }
 .sheet-body.enter > :nth-child(1) { animation-delay: .06s; } .sheet-body.enter > :nth-child(2) { animation-delay: .1s; } .sheet-body.enter > :nth-child(3) { animation-delay: .14s; }
@@ -482,7 +495,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--sep); transition: background-color .4s, transform .45s var(--spring); }
 .steps i.on { background: linear-gradient(90deg, var(--accent), var(--accent2)); }
 .steps i.cur { transform: scaleY(1.6); box-shadow: 0 0 10px -2px var(--accent); }
-.onb.from-right { animation: inR .45s var(--out) both; } .onb.from-left { animation: inL .45s var(--out) both; }
+.onb.from-right { animation: inR .45s var(--out) backwards; } .onb.from-left { animation: inL .45s var(--out) backwards; }
 .onb > * { animation: up .5s var(--out) backwards; } .onb > :nth-child(2) { animation-delay: .05s; } .onb > :nth-child(3) { animation-delay: .1s; } .onb > :nth-child(n+4) { animation-delay: .14s; }
 .onb h2 { font-size: 24px; margin: 8px 0 6px; letter-spacing: -.3px; }
 .onb h2 .mini { display: inline-block; white-space: nowrap; vertical-align: 4px; letter-spacing: 0; background: var(--card); }
@@ -740,7 +753,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 @keyframes pvFlip { 0% { transform: perspective(200px) rotateX(-70deg); opacity: 0; } 60%, 100% { transform: none; opacity: 1; } }
 
 /* виджеты */
-#app.anim .widget { animation: rise .55s var(--ease) both; }
+#app.anim .widget { animation: rise .55s var(--ease) backwards; }
 #app.anim .widget .card, #app.anim .widget .section, #app.anim .widget .list { animation: none; }
 .w-h { font-size: 13px; font-weight: 700; color: var(--hint); margin-bottom: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .w-row { display: flex; gap: 14px; align-items: center; }
@@ -873,6 +886,270 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 .bpaste .btn { width: 100%; margin-top: 10px; }
 /* комната в «Следующей паре»: светлый сектор — сколько пары прошло */
 .room.prog { background: conic-gradient(rgba(255,255,255,.22) var(--p), transparent 0), linear-gradient(140deg, var(--accent), var(--accent2)); }
+
+/* ================= ещё оформление: палитры, шапки, карточки, фоны, шрифты ================= */
+/* палитры (поверх светлой или тёмной темы) */
+:root[data-pal="cream"] { --bg: #f4efe5; --card: #fffaf1; --text: #2b241b; --hint: #958a7b; --lift: 0 1px 2px rgba(90,64,20,.05), 0 8px 18px -10px rgba(90,64,20,.18); }
+:root[data-pal="navy"] { --bg: #0b1222; --card: #141d33; --text: #e8eefc; --hint: #8995b2; --lift: inset 0 0 0 1px rgba(160,190,255,.07); }
+:root[data-pal="mocha"] { --bg: #16110e; --card: #221a15; --text: #f3e8dc; --hint: #a49382; --lift: inset 0 0 0 1px rgba(255,220,180,.06); }
+:root { --ink: #121212; --cell: rgba(62,120,220,.15); --margin-line: rgba(229,72,77,.42); }
+:root[data-theme="dark"], :root[data-theme="black"] { --ink: #eceef3; --cell: rgba(140,170,255,.075); --margin-line: rgba(255,99,105,.32); }
+
+/* шрифты: скачиваются с сервера бота, только когда выбраны */
+@font-face { font-family: "Caveat"; font-weight: 700; font-display: swap; size-adjust: 116%; src: url(/fonts/caveat-cyrillic-700.woff2) format("woff2"); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: "Caveat"; font-weight: 700; font-display: swap; size-adjust: 116%; src: url(/fonts/caveat-latin-700.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Unbounded"; font-weight: 500; font-display: swap; size-adjust: 90%; src: url(/fonts/unbounded-cyrillic-500.woff2) format("woff2"); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: "Unbounded"; font-weight: 500; font-display: swap; size-adjust: 90%; src: url(/fonts/unbounded-latin-500.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Unbounded"; font-weight: 700; font-display: swap; size-adjust: 90%; src: url(/fonts/unbounded-cyrillic-700.woff2) format("woff2"); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: "Unbounded"; font-weight: 700; font-display: swap; size-adjust: 90%; src: url(/fonts/unbounded-latin-700.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Pixelify Sans"; font-weight: 400; font-display: swap; src: url(/fonts/pixelify-sans-cyrillic-400.woff2) format("woff2"); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: "Pixelify Sans"; font-weight: 400; font-display: swap; src: url(/fonts/pixelify-sans-latin-400.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Pixelify Sans"; font-weight: 700; font-display: swap; src: url(/fonts/pixelify-sans-cyrillic-700.woff2) format("woff2"); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: "Pixelify Sans"; font-weight: 700; font-display: swap; src: url(/fonts/pixelify-sans-latin-700.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+/* «Круглый» на Android: на iPhone — системный круглый, на остальных — Nunito */
+@font-face { font-family: "Nunito"; font-weight: 400; font-display: swap; src: url(/fonts/nunito-cyrillic-400.woff2) format("woff2"); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: "Nunito"; font-weight: 400; font-display: swap; src: url(/fonts/nunito-latin-400.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Nunito"; font-weight: 700; font-display: swap; src: url(/fonts/nunito-cyrillic-700.woff2) format("woff2"); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: "Nunito"; font-weight: 700; font-display: swap; src: url(/fonts/nunito-latin-700.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+/* заголовки, цифры и кнопки — выбранным шрифтом, обычный текст остаётся читаемым */
+:root[data-family="hand"] :is(h1, h2, h3, .section, .ring b, .stat b, .w-name, .tile b, .cdt b, .room b, .rt b, .day b, .mark, .btn, .pr b, .pair .num, .stip .big, .bn, .lp-t, .preset span, .chip, .pad button, .subj .name, .pair .name, .trk-ring > div > b, .nav button span, .onb .big button) { font-family: "Caveat", "Segoe Print", "Bradley Hand", cursive; font-weight: 700; letter-spacing: 0; }
+:root[data-family="hand"] :is(.section, .sheet h3) { text-transform: none; font-size: 18px; }
+:root[data-family="hand"] .nav button span { font-size: 13px; }
+:root[data-family="wide"] :is(h1, h2, h3, .section, .ring b, .stat b, .w-name, .tile b, .cdt b, .room b, .rt b, .day b, .mark, .btn, .pr b, .pair .num, .stip .big, .bn, .lp-t, .preset span, .chip, .pad button, .trk-ring > div > b, .onb .big button) { font-family: "Unbounded", system-ui, sans-serif; letter-spacing: -.01em; }
+:root[data-family="wide"] :is(.section, .sheet h3) { font-size: 12px; letter-spacing: .04em; }
+:root[data-family="pixel"] :is(h1, h2, h3, .section, .ring b, .stat b, .w-name, .tile b, .cdt b, .room b, .rt b, .day b, .mark, .btn, .pr b, .pair .num, .stip .big, .bn, .lp-t, .preset span, .chip, .pad button, .subj .name, .pair .name, .trk-ring > div > b, .nav button span, .onb .big button) { font-family: "Pixelify Sans", ui-monospace, monospace; letter-spacing: 0; }
+:root[data-family="pixel"] :is(.section, .sheet h3) { text-transform: none; font-size: 14px; }  /* заглавные пиксельные буквы пляшут по высоте */
+
+/* шапка «Голограмма»: переливается, как наклейка-голограмма */
+:root[data-hero="holo"] .hero { color: #1d1636;
+  background: linear-gradient(115deg, #ffd3f1, #cdeeff 20%, #e6d6ff 40%, #fff0c4 60%, #c8fbe6 80%, #ffd3f1); background-size: 280% 280%;
+  animation: holoMove 10s ease-in-out infinite alternate; box-shadow: 0 16px 34px -16px rgba(124,92,255,.55), inset 0 0 0 1px rgba(255,255,255,.7);
+  --ring-track: rgba(29,22,54,.1); --ring-glow: rgba(124,92,255,.35); --ring1: #7c5cff; --ring2: #ff4fa3;
+  --stat-bg: rgba(255,255,255,.5); --stat-line: rgba(255,255,255,.85); --stat-ico: rgba(255,255,255,.75); }
+:root[data-hero="holo"] .hero::after { inset: 0; width: auto; height: auto; border-radius: 0; background: repeating-linear-gradient(120deg, rgba(255,255,255,0) 0 10px, rgba(255,255,255,.3) 10px 11px); mix-blend-mode: soft-light; }
+:root[data-hero="holo"] .hero .blob { mix-blend-mode: overlay; opacity: .7; }
+:root[data-hero="holo"] .hero .shine { background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.9) 46%, rgba(255,214,250,.45) 52%, transparent 66%); }
+:root[data-hero="holo"] .ring .rdot circle { fill: #fff; filter: drop-shadow(0 0 4px #7c5cff); }
+@keyframes holoMove { to { background-position: 100% 100%; } }
+/* «Переливы»: живой градиент из цветов приложения */
+:root[data-hero="mesh"] .hero {
+  background: radial-gradient(55% 75% at 12% 18%, color-mix(in srgb, var(--accent2) 85%, #fff) 0%, transparent 62%),
+    radial-gradient(50% 70% at 88% 12%, color-mix(in srgb, var(--accent) 55%, #ff4f9a) 0%, transparent 62%),
+    radial-gradient(70% 85% at 78% 100%, color-mix(in srgb, var(--accent2) 60%, #1b0b4a) 0%, transparent 66%),
+    radial-gradient(60% 80% at 0% 100%, color-mix(in srgb, var(--accent) 75%, #fff) 0%, transparent 62%), var(--accent);
+  background-size: 180% 180%; animation: meshHero 16s ease-in-out infinite alternate; box-shadow: 0 16px 36px -14px color-mix(in srgb, var(--accent) 75%, transparent); }
+@keyframes meshHero { to { background-position: 100% 60%, 0% 100%, 30% 0%, 100% 30%; } }
+:root[data-hero="mesh"] .hero .blob { opacity: .3; }
+/* «Неон»: тёмная панель со светящейся рамкой */
+:root[data-hero="neon"] .hero { color: #fff; background: radial-gradient(120% 130% at 100% 0%, color-mix(in srgb, var(--accent) 26%, #07070d) 0%, #07070d 62%);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 85%, #fff), 0 0 26px -4px color-mix(in srgb, var(--accent) 75%, transparent), inset 0 0 34px -10px color-mix(in srgb, var(--accent) 70%, transparent);
+  animation: neonHum 4s ease-in-out infinite;
+  --ring-track: color-mix(in srgb, var(--accent) 16%, transparent); --ring-glow: var(--accent); --ring1: color-mix(in srgb, var(--accent) 65%, #fff); --ring2: var(--accent2);
+  --stat-bg: rgba(255,255,255,.03); --stat-line: color-mix(in srgb, var(--accent) 45%, transparent); --stat-ico: color-mix(in srgb, var(--accent) 22%, transparent); }
+:root[data-hero="neon"] .hero h1, :root[data-hero="neon"] .ring b { text-shadow: 0 0 12px var(--accent), 0 0 2px #fff; }
+:root[data-hero="neon"] .hero .blob { opacity: .16; }
+:root[data-hero="neon"] .hero::after { display: none; }
+:root[data-hero="neon"] .stat { box-shadow: 0 0 14px -6px var(--accent); }
+@keyframes neonHum { 50% { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 85%, #fff), 0 0 40px -2px color-mix(in srgb, var(--accent) 85%, transparent), inset 0 0 42px -8px color-mix(in srgb, var(--accent) 80%, transparent); } }
+/* «Брутал»: плоский цвет, толстая обводка, жёсткая тень */
+:root[data-hero="brutal"] .hero { color: #111; background: color-mix(in srgb, var(--accent2) 70%, #fff); border: 2.5px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); border-radius: min(var(--rh), 16px);
+  --ring-track: rgba(0,0,0,.13); --ring-glow: transparent; --ring1: #111; --ring2: #111; --stat-bg: #fff; --stat-line: #111; --stat-ico: color-mix(in srgb, var(--accent) 30%, #fff); }
+:root[data-hero="brutal"] .hero .blob, :root[data-hero="brutal"] .hero::after, :root[data-hero="brutal"] .hero .shine { display: none; }
+:root[data-hero="brutal"] .hero .stat { border-width: 2px; border-radius: 10px; box-shadow: 3px 3px 0 #111; backdrop-filter: none; -webkit-backdrop-filter: none; color: #111; }
+:root[data-hero="brutal"] .hero .stat .si { box-shadow: inset 0 0 0 1.5px #111; }
+:root[data-hero="brutal"] .ring .rdot circle { fill: #fff; stroke: #111; stroke-width: 2.5; filter: none; }
+:root[data-hero="brutal"] .hero-btn { background: #fff; box-shadow: inset 0 0 0 2px #111, 2px 2px 0 #111; }
+/* «Тетрадь»: лист в клетку с полями и кусочком скотча */
+:root[data-hero="paper"] .hero { color: #1f2747; --paper: #fffdf6; --hcell: rgba(62,120,220,.17); --hmargin: rgba(229,72,77,.55);
+  background: linear-gradient(90deg, transparent calc(100% - 27px), var(--hmargin) 0 calc(100% - 25.5px), transparent 0),
+    linear-gradient(var(--hcell) 1px, transparent 1px) 0 0 / 18px 18px, linear-gradient(90deg, var(--hcell) 1px, transparent 1px) 0 0 / 18px 18px, var(--paper);
+  box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 16px 30px -18px rgba(30,40,90,.45); border-radius: min(var(--rh), 14px);
+  --ring-track: rgba(31,39,71,.1); --ring-glow: transparent; --ring1: var(--accent); --ring2: var(--accent2);
+  --stat-bg: rgba(255,255,255,.75); --stat-line: rgba(31,39,71,.14); --stat-ico: color-mix(in srgb, var(--accent) 14%, #fff); }
+:root[data-theme="dark"][data-hero="paper"] .hero, :root[data-theme="black"][data-hero="paper"] .hero { color: #e9edf8; --paper: #1b1e26; --hcell: rgba(140,170,255,.1); --hmargin: rgba(255,99,105,.5);
+  --ring-track: rgba(255,255,255,.1); --stat-bg: rgba(255,255,255,.05); --stat-line: rgba(255,255,255,.1); --stat-ico: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06), 0 16px 30px -18px rgba(0,0,0,.8); }
+:root[data-hero="paper"] .hero .blob, :root[data-hero="paper"] .hero .shine { display: none; }
+:root[data-hero="paper"] .hero::after { inset: -9px auto auto 50%; width: 96px; height: 24px; border-radius: 3px; transform: translateX(-50%) rotate(-2.5deg); z-index: 2;
+  background: color-mix(in srgb, var(--accent2) 28%, rgba(255,255,255,.62)); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+:root[data-hero="paper"] .ring .rdot circle { fill: var(--accent); filter: none; }
+
+/* карточки «Пластилин»: мягкие, пухлые, с объёмом внутри */
+:root[data-card="clay"] { --clay-hi: rgba(255,255,255,.85); --clay-lo: color-mix(in srgb, var(--accent) 16%, rgba(0,0,0,.07)); }
+:root[data-theme="dark"][data-card="clay"], :root[data-theme="black"][data-card="clay"] { --clay-hi: rgba(255,255,255,.07); --clay-lo: rgba(0,0,0,.45); }
+:root[data-card="clay"] .card, :root[data-card="clay"] .list { background: color-mix(in srgb, var(--accent) 6%, var(--card)); border-radius: max(var(--r), 22px);
+  box-shadow: 0 16px 30px -18px color-mix(in srgb, var(--accent) 50%, rgba(0,0,0,.4)), inset 3px 3px 8px var(--clay-hi), inset -5px -6px 12px var(--clay-lo); }
+:root[data-card="clay"] .btn:not(.ghost):not(:disabled) { border-radius: 18px; box-shadow: 0 12px 22px -12px var(--accent), inset 2px 3px 6px rgba(255,255,255,.35), inset -3px -4px 8px rgba(0,0,0,.18); }
+:root[data-card="clay"] .day::before { border-radius: 18px; box-shadow: 0 10px 18px -12px color-mix(in srgb, var(--accent) 45%, rgba(0,0,0,.4)), inset 2px 2px 6px var(--clay-hi), inset -3px -4px 8px var(--clay-lo); }
+:root[data-card="clay"] .chip { border-radius: 9px; box-shadow: inset 1px 1px 2px rgba(255,255,255,.45), inset -2px -2px 3px rgba(0,0,0,.18), 0 3px 6px -2px rgba(0,0,0,.25); }
+:root[data-card="clay"] .nav { box-shadow: 0 14px 30px -12px rgba(0,0,0,.35), inset 2px 2px 6px var(--clay-hi), inset -3px -4px 10px var(--clay-lo); }
+/* «Софт»: карточки будто выдавлены из фона (неоморфизм) */
+:root[data-card="soft"] { --nm-hi: rgba(255,255,255,.95); --nm-lo: rgba(28,38,72,.16); }
+:root[data-theme="dark"][data-card="soft"] { --nm-hi: rgba(255,255,255,.045); --nm-lo: rgba(0,0,0,.55); }
+:root[data-theme="black"][data-card="soft"] { --nm-hi: rgba(255,255,255,.075); --nm-lo: #000; }
+:root[data-card="soft"] .card, :root[data-card="soft"] .list { background: var(--bg); box-shadow: 7px 7px 16px var(--nm-lo), -7px -7px 16px var(--nm-hi); }
+:root[data-card="soft"] .sheet .card { box-shadow: inset 3px 3px 8px var(--nm-lo), inset -3px -3px 8px var(--nm-hi); }
+:root[data-card="soft"] .day::before { background: var(--bg); box-shadow: 4px 4px 10px var(--nm-lo), -4px -4px 10px var(--nm-hi); }
+:root[data-card="soft"] .btn.ghost, :root[data-card="soft"] .pill.ghost, :root[data-card="soft"] .seg { background: var(--bg); box-shadow: inset 3px 3px 7px var(--nm-lo), inset -3px -3px 7px var(--nm-hi); }
+:root[data-card="soft"] .nav { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 8px 8px 20px var(--nm-lo), -6px -6px 16px var(--nm-hi); }
+/* «Брутал»: толстая обводка и жёсткая тень, кнопка «вдавливается» */
+:root[data-card="brutal"] .card, :root[data-card="brutal"] .list { border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); border-radius: min(var(--r), 14px); }
+:root[data-card="brutal"] .sheet .card { box-shadow: 3px 3px 0 var(--ink); }
+:root[data-card="brutal"] .btn { border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); background-image: none; border-radius: 12px; }
+:root[data-card="brutal"] .btn:not(.ghost):not(:disabled) { background: color-mix(in srgb, var(--accent) 72%, #fff); color: #111; --spin: #111; }
+:root[data-card="brutal"] .btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }
+:root[data-card="brutal"] .btn:disabled { box-shadow: none; border-style: dashed; }
+:root[data-card="brutal"] .day::before { box-shadow: inset 0 0 0 2px var(--ink), 3px 3px 0 var(--ink); border-radius: 12px; }
+:root[data-card="brutal"] .dind { box-shadow: inset 0 0 0 2px var(--ink), 3px 3px 0 var(--ink); border-radius: 12px; background: color-mix(in srgb, var(--accent) 72%, #fff); }
+:root[data-card="brutal"] .day.on { color: #111; }
+:root[data-card="brutal"] .nav { background: var(--card); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: inset 0 0 0 2px var(--ink), 4px 4px 0 var(--ink); }
+:root[data-card="brutal"] .nav .ind::before { background: color-mix(in srgb, var(--accent) 72%, #fff); box-shadow: inset 0 0 0 2px var(--ink); }
+:root[data-card="brutal"] .nav button.on { color: #111; }
+:root[data-card="brutal"] .chip, :root[data-card="brutal"] .pill { box-shadow: inset 0 0 0 1.5px var(--ink), 2px 2px 0 var(--ink); }
+:root[data-card="brutal"] .chip { border-radius: 6px; }
+:root[data-card="brutal"] .ico { box-shadow: inset 0 0 0 2px var(--ink), 2px 2px 0 var(--ink); }
+:root[data-card="brutal"] .section::before { border-radius: 1px; background: var(--ink); width: 8px; height: 8px; }
+/* «Бумага»: листы лежат стопкой */
+:root[data-card="paper"] .card, :root[data-card="paper"] .list { border-radius: min(var(--r), 8px);
+  box-shadow: 0 1px 1px rgba(0,0,0,.06), 0 3px 0 -1px var(--card), 0 3px 1px -1px rgba(0,0,0,.1), 0 6px 0 -2px var(--card), 0 6px 2px -2px rgba(0,0,0,.08), 0 14px 22px -16px rgba(40,30,10,.35); }
+:root[data-theme="dark"][data-card="paper"] .card, :root[data-theme="dark"][data-card="paper"] .list, :root[data-theme="black"][data-card="paper"] .card, :root[data-theme="black"][data-card="paper"] .list {
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.05), 0 3px 0 -1px var(--card), 0 3px 1px -1px rgba(0,0,0,.6), 0 6px 0 -2px var(--card), 0 6px 2px -2px rgba(0,0,0,.5); }
+:root[data-card="paper"] .card { margin-bottom: calc(var(--gap) + 4px); }
+:root[data-card="paper"] .sheet .card { box-shadow: none; }
+:root[data-card="paper"] .btn, :root[data-card="paper"] .day::before, :root[data-card="paper"] .dind { border-radius: 8px; }
+/* «Голограмма»: переливающаяся рамка */
+:root[data-card="holo"] { --holo: linear-gradient(115deg, #ff9fd8, #9fd9ff 25%, #c8adff 50%, #ffe7a0 75%, #a0ffd8); }
+:root[data-card="holo"] .card, :root[data-card="holo"] .list { border: 1.5px solid transparent; background: linear-gradient(var(--card), var(--card)) padding-box, var(--holo) border-box; box-shadow: 0 12px 26px -18px rgba(150,100,255,.55); }
+:root[data-card="holo"] .sheet .card { background: linear-gradient(var(--bg), var(--bg)) padding-box, var(--holo) border-box !important; }
+:root[data-card="holo"] .btn:not(.ghost):not(:disabled) { background: linear-gradient(115deg, #ff7cc8, #7cc8ff 35%, #b18cff 65%, #ffc96b); color: #1d1636; --spin: #1d1636; text-shadow: 0 1px 0 rgba(255,255,255,.4); }
+:root[data-card="holo"] .day::before { border: 1.5px solid transparent; background: linear-gradient(var(--card), var(--card)) padding-box, var(--holo) border-box; }
+:root[data-card="holo"] .nav { box-shadow: 0 10px 30px -10px rgba(150,100,255,.45), inset 0 0 0 1.5px rgba(200,170,255,.55); }
+/* «Пиксель»: ступенчатые углы, как в старых играх */
+:root[data-card="pixel"] { --pxc: #22223a; --pxs: rgba(34,34,58,.22); --pxb: 0 -3px 0 0 var(--pxc), 0 3px 0 0 var(--pxc), -3px 0 0 0 var(--pxc), 3px 0 0 0 var(--pxc); }
+:root[data-theme="dark"][data-card="pixel"], :root[data-theme="black"][data-card="pixel"] { --pxc: color-mix(in srgb, var(--accent) 65%, #fff); --pxs: color-mix(in srgb, var(--accent) 28%, transparent); }
+:root[data-card="pixel"] .card, :root[data-card="pixel"] .list { border-radius: 0; margin-bottom: calc(var(--gap) + 6px); box-shadow: var(--pxb), 3px 6px 0 0 var(--pxs), 6px 3px 0 0 var(--pxs); }
+:root[data-card="pixel"] .sheet .card { box-shadow: var(--pxb); }
+:root[data-card="pixel"] :is(.btn, .pill, .chip, .opt, .seg, .seg button, .dind, .ico, .room, .rt, .tile, .toggle, .bar, .bar i, .w-edit, .wb, .stat, .stat .si, .pr, .pair .num, .chk, .trk-dots .dot) { border-radius: 0; }
+:root[data-card="pixel"] .day::before, :root[data-card="pixel"] .toggle::after { border-radius: 0; }
+:root[data-card="pixel"] .btn { background-image: none; box-shadow: var(--pxb), inset 0 -4px 0 0 rgba(0,0,0,.22); }
+:root[data-card="pixel"] .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: var(--pxb), inset 0 4px 0 0 rgba(0,0,0,.22); }
+:root[data-card="pixel"] .btn:disabled, :root[data-card="pixel"] .btn.ghost { box-shadow: var(--pxb); }
+:root[data-card="pixel"] .nav { border-radius: 0; box-shadow: var(--pxb), 0 10px 24px -10px rgba(0,0,0,.4); }
+:root[data-card="pixel"] .nav .ind, :root[data-card="pixel"] .nav .ind::before, :root[data-card="pixel"] .nav button { border-radius: 0; }
+:root[data-card="pixel"] .bar i { background: repeating-linear-gradient(90deg, var(--accent) 0 7px, transparent 7px 9px); }
+:root[data-card="pixel"] .section::before { border-radius: 0; }
+
+/* фон «Тетрадь»: лист в клетку, поля справа */
+:root[data-bg="notebook"] body::before { position: fixed; inset: 0; height: auto; top: 0; filter: none; opacity: 1;
+  background: linear-gradient(90deg, transparent calc(100% - 13px), var(--margin-line) 0 calc(100% - 11.5px), transparent 0),
+    linear-gradient(var(--cell) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, var(--cell) 1px, transparent 1px) 0 0 / 22px 22px; }
+/* «Круги»: круги, как на воде */
+:root[data-bg="rings"] body::before { position: fixed; inset: 0; height: auto; top: 0; filter: none; opacity: 1;
+  background: repeating-radial-gradient(circle at 16% 24%, transparent 0 26px, color-mix(in srgb, var(--accent) 17%, transparent) 26px 27.5px),
+    repeating-radial-gradient(circle at 88% 80%, transparent 0 30px, color-mix(in srgb, var(--accent2) 16%, transparent) 30px 31.5px);
+  -webkit-mask-image: radial-gradient(70% 50% at 16% 24%, #000, transparent), radial-gradient(70% 50% at 88% 80%, #000, transparent);
+  mask-image: radial-gradient(70% 50% at 16% 24%, #000, transparent), radial-gradient(70% 50% at 88% 80%, #000, transparent); }
+/* «Плёнка»: мягкий градиент с зерном */
+:root[data-bg="grain"] body::before { position: fixed; inset: 0; height: auto; top: 0; filter: none; opacity: 1;
+  background: radial-gradient(70% 55% at 0% 0%, color-mix(in srgb, var(--accent) 36%, transparent), transparent 70%),
+    radial-gradient(60% 50% at 100% 35%, color-mix(in srgb, var(--accent2) 32%, transparent), transparent 70%),
+    radial-gradient(80% 60% at 40% 105%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%); }
+:root[data-bg="grain"] body::after { content: ""; position: fixed; inset: -30%; z-index: -1; pointer-events: none; opacity: .55; mix-blend-mode: overlay;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain 1.4s steps(5) infinite; }
+@keyframes grain { 20% { transform: translate(-3%, 2%); } 40% { transform: translate(2%, -4%); } 60% { transform: translate(-5%, -1%); } 80% { transform: translate(4%, 3%); } }
+/* живые обои — новые тоже рисуются на холсте */
+:root[data-bg="matrix"] #live, :root[data-bg="rain"] #live, :root[data-bg="petals"] #live, :root[data-bg="warp"] #live, :root[data-bg="synth"] #live { display: block; }
+:root[data-bg="matrix"] body::before, :root[data-bg="rain"] body::before, :root[data-bg="petals"] body::before, :root[data-bg="warp"] body::before { position: fixed; inset: 0; height: auto; top: 0; opacity: .45; }
+:root[data-bg="synth"] body::before { opacity: 0; }
+/* на подвижном фоне заголовки разделов — с ореолом цвета фона, чтобы читались поверх чего угодно */
+:root[data-card="outline"]:is([data-bg="matrix"], [data-bg="rain"], [data-bg="petals"], [data-bg="warp"], [data-bg="synth"], [data-bg="particles"], [data-bg="fireflies"], [data-bg="snow"], [data-bg="liquid"]) :is(.card, .list) {
+  background: color-mix(in srgb, var(--bg) 80%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }  /* прозрачные карточки: фон не лезет под текст */
+:root:is([data-bg="matrix"], [data-bg="rain"], [data-bg="petals"], [data-bg="warp"], [data-bg="synth"], [data-bg="particles"], [data-bg="fireflies"], [data-bg="snow"]) .section { text-shadow: 0 0 3px var(--bg), 0 0 8px var(--bg), 0 0 16px var(--bg); }
+:root[data-card="neon"]:is([data-bg="matrix"], [data-bg="rain"], [data-bg="petals"], [data-bg="warp"], [data-bg="synth"], [data-bg="particles"], [data-bg="fireflies"], [data-bg="snow"]) .section { text-shadow: 0 0 3px var(--bg), 0 0 8px var(--bg), 0 0 14px color-mix(in srgb, var(--accent) 60%, transparent); }
+
+/* переходы между вкладками: «Размытие» и «Снизу» */
+:root[data-anim="blur"] .view.from-right, :root[data-anim="blur"] .view.from-left { animation: vBlur .5s var(--out) backwards; }
+:root[data-anim="rise"] .view.from-right, :root[data-anim="rise"] .view.from-left { animation: vRise .55s var(--out) backwards; }
+:root[data-anim="blur"] #app.anim .card, :root[data-anim="blur"] #app.anim .widget { animation-name: vBlur; }
+@keyframes vBlur { from { opacity: 0; filter: blur(12px); transform: scale(1.02); } }
+@keyframes vRise { from { opacity: 0; transform: translateY(36px) scale(.98); } }
+
+/* меню «Остров»: тёмная капсула, у выбранной вкладки раскрывается подпись */
+:root[data-nav="island"] .nav { left: 50%; right: auto; transform: translateX(-50%); width: auto; gap: 2px; padding: 6px; border-radius: 30px;
+  background: color-mix(in srgb, #0d0e13 90%, transparent); box-shadow: 0 12px 30px -8px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.08); }
+:root[data-nav="island"] .nav .ind { display: none; }
+:root[data-nav="island"] .nav button { flex: none; display: flex; align-items: center; padding: 10px 13px; border-radius: 24px; color: rgba(255,255,255,.62); transition: background-color .35s, color .3s, padding .45s var(--spring); }
+:root[data-nav="island"] .nav button span { max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; font-size: 13.5px; font-weight: 700; transition: max-width .5s var(--spring), opacity .3s, margin-left .5s var(--spring); }
+:root[data-nav="island"] .nav button.on { background: linear-gradient(140deg, var(--accent), var(--accent2)); color: var(--accent-text); padding-right: 16px; }
+:root[data-nav="island"] .nav button.on span { max-width: 120px; opacity: 1; margin-left: 7px; }
+:root[data-nav="island"] .nav button svg { width: 22px; height: 22px; }
+
+/* образцы в «Оформлении» */
+.pv.m-cream { background: linear-gradient(#f4efe5 50%, #fffaf1 50%); }
+.pv.m-navy { background: linear-gradient(#0b1222 50%, #141d33 50%); }
+.pv.m-mocha { background: linear-gradient(#16110e 50%, #221a15 50%); }
+.pv.m-tint { background: linear-gradient(color-mix(in srgb, var(--accent) 11%, #f3f4f8) 50%, color-mix(in srgb, var(--accent) 4%, #fff) 50%); }
+.pv.m-tintdark { background: linear-gradient(color-mix(in srgb, var(--accent) 14%, #07080b) 50%, color-mix(in srgb, var(--accent) 15%, #121318) 50%); }
+.pv.b-notebook { background: linear-gradient(90deg, transparent 86%, rgba(229,72,77,.55) 86% 88%, transparent 88%), linear-gradient(rgba(62,120,220,.25) 1px, transparent 1px) 0 0 / 9px 9px, linear-gradient(90deg, rgba(62,120,220,.25) 1px, transparent 1px) 0 0 / 9px 9px, #fffdf6; }
+.pv.b-rings { background: repeating-radial-gradient(circle at 30% 40%, transparent 0 6px, color-mix(in srgb, var(--accent) 50%, transparent) 6px 7px), var(--card); }
+.pv.b-grain { background: radial-gradient(70% 80% at 15% 20%, color-mix(in srgb, var(--accent) 55%, transparent), transparent), radial-gradient(70% 80% at 90% 85%, color-mix(in srgb, var(--accent2) 55%, transparent), transparent), var(--card); }
+.pv.b-grain::after { content: ""; position: absolute; inset: 0; opacity: .7; mix-blend-mode: overlay;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.pv.b-matrix { background: linear-gradient(180deg, transparent 20%, #020a05 95%), repeating-linear-gradient(180deg, transparent 0 2px, #020a05 2px 5px), repeating-linear-gradient(90deg, transparent 0 7px, color-mix(in srgb, var(--accent) 70%, #22c55e) 7px 10px, transparent 10px 15px), #020a05; }
+.pv.b-rain { background: repeating-linear-gradient(100deg, transparent 0 8px, rgba(190,215,255,.55) 8px 9px, transparent 9px 17px) 0 0 / 34px 34px, linear-gradient(180deg, #1c2333, #2d3b54); }
+.opt.on .pv.b-rain { animation: pvRain .7s linear infinite; }
+@keyframes pvRain { to { background-position: -6px 34px, 0 0; } }
+.pv.b-petals { background: radial-gradient(ellipse 5px 3px at 20% 30%, #ffb3c7 95%, transparent), radial-gradient(ellipse 4px 2.5px at 66% 60%, #ff8fb1 95%, transparent), radial-gradient(ellipse 5px 3px at 86% 24%, #ffc8d6 95%, transparent), radial-gradient(ellipse 4px 2.5px at 40% 82%, #ffb3c7 95%, transparent), linear-gradient(#fff4f6, #ffe9ef); }
+.pv.b-warp { background: radial-gradient(circle at 50% 50%, #0b0d1e 0 5px, transparent 22px), repeating-conic-gradient(from 0deg at 50% 50%, transparent 0 11deg, rgba(255,255,255,.6) 11deg 12deg), radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--accent) 45%, #0b0d1e), #0b0d1e 70%); }
+.pv.b-synth { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--accent) 80%, #fff) 0 1px, transparent 1px 11px) 0 100% / 100% 38% no-repeat,
+    repeating-linear-gradient(180deg, transparent 0 4px, #1a0638 4px 6px) 50% 55% / 34px 9px no-repeat,
+    radial-gradient(circle at 50% 62%, #ffd84d 0, color-mix(in srgb, var(--accent) 90%, #ff2e88) 15px, transparent 16px), linear-gradient(180deg, #12032a, #3a0d57 62%, #12032a 62%); }
+.pv.h-holo { background: linear-gradient(115deg, #ffd3f1, #cdeeff, #e6d6ff, #fff0c4, #c8fbe6); }
+.pv.h-mesh { background: radial-gradient(60% 80% at 15% 20%, color-mix(in srgb, var(--accent2) 85%, #fff), transparent 60%), radial-gradient(60% 80% at 90% 85%, color-mix(in srgb, var(--accent) 55%, #ff4f9a), transparent 60%), var(--accent); }
+.pv.h-neon { background: #07070d; box-shadow: inset 0 0 0 1.5px var(--accent), inset 0 0 14px color-mix(in srgb, var(--accent) 60%, transparent); }
+.pv.h-brutal { background: color-mix(in srgb, var(--accent2) 70%, #fff); box-shadow: inset 0 0 0 2px var(--ink); }
+.pv.h-paper { background: linear-gradient(90deg, transparent 84%, rgba(229,72,77,.55) 84% 86%, transparent 86%), linear-gradient(rgba(62,120,220,.22) 1px, transparent 1px) 0 0 / 8px 8px, linear-gradient(90deg, rgba(62,120,220,.22) 1px, transparent 1px) 0 0 / 8px 8px, #fffdf6; }
+.pv.h-holo::after, .pv.h-mesh::after, .pv.h-neon::after, .pv.h-brutal::after, .pv.h-paper::after { content: ""; position: absolute; left: 10px; top: 12px; width: 18px; height: 18px; border-radius: 50%; border: 3px solid #fff; }
+.pv.h-holo::after { border-color: #7c5cff; } .pv.h-neon::after { border-color: var(--accent); box-shadow: 0 0 8px var(--accent); } .pv.h-brutal::after { border-color: #111; } .pv.h-paper::after { border-color: var(--accent); }
+.pv.c-clay, .pv.c-soft, .pv.c-brutal, .pv.c-paper, .pv.c-holo, .pv.c-pixel { background: var(--bg); }
+.pv.c-clay::after, .pv.c-soft::after, .pv.c-brutal::after, .pv.c-paper::after, .pv.c-holo::after, .pv.c-pixel::after { content: ""; position: absolute; inset: 9px 14px; border-radius: 8px; background: var(--card); }
+.pv.c-clay::after { border-radius: 13px; background: color-mix(in srgb, var(--accent) 7%, var(--card)); box-shadow: 0 6px 10px -6px var(--accent), inset 2px 2px 4px rgba(255,255,255,.8), inset -3px -3px 6px color-mix(in srgb, var(--accent) 22%, rgba(0,0,0,.08)); }
+.pv.c-soft::after { background: var(--bg); box-shadow: 4px 4px 8px rgba(0,0,0,.18), -4px -4px 8px rgba(255,255,255,.9); }
+:root[data-theme="dark"] .pv.c-soft::after, :root[data-theme="black"] .pv.c-soft::after { box-shadow: 4px 4px 8px rgba(0,0,0,.6), -3px -3px 7px rgba(255,255,255,.06); }
+.pv.c-brutal::after { inset: 8px 18px 12px 12px; border-radius: 6px; box-shadow: inset 0 0 0 2px var(--ink), 3px 3px 0 var(--ink); }
+.pv.c-paper::after { border-radius: 3px; inset: 8px 14px 12px; box-shadow: 0 2px 0 -1px var(--card), 0 2px 1px -1px rgba(0,0,0,.25), 0 4px 0 -2px var(--card), 0 4px 1px -2px rgba(0,0,0,.2); }
+.pv.c-holo::after { border: 1.5px solid transparent; background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(115deg, #ff9fd8, #9fd9ff, #c8adff, #ffe7a0) border-box; }
+.pv.c-pixel::after { inset: 12px 18px; border-radius: 0; box-shadow: 0 -3px 0 0 var(--text), 0 3px 0 0 var(--text), -3px 0 0 0 var(--text), 3px 0 0 0 var(--text); }
+.pv.n-island::after { left: 26%; right: 26%; background: linear-gradient(90deg, var(--accent) 0 42%, #0d0e13 42%); box-shadow: none; }
+.opt.on .pv.a-blur::after { animation: pvBlur 1.4s ease infinite; }
+.opt.on .pv.a-rise::after { animation: pvRise 1.4s var(--out) infinite; }
+@keyframes pvBlur { 0% { filter: blur(6px); opacity: 0; } 60%, 100% { filter: none; opacity: 1; } }
+@keyframes pvRise { 0% { transform: translateY(24px); opacity: 0; } 60%, 100% { transform: none; opacity: 1; } }
+/* макеты новых фонов в карточках тем */
+.pp.pb-notebook { background-image: linear-gradient(90deg, transparent 88%, rgba(229,72,77,.45) 88% 89.5%, transparent 89.5%), linear-gradient(var(--cell) 1px, transparent 1px), linear-gradient(90deg, var(--cell) 1px, transparent 1px) !important; background-size: 100% 100%, 8px 8px, 8px 8px !important; }
+.pp.pb-rings { background-image: repeating-radial-gradient(circle at 20% 30%, transparent 0 7px, color-mix(in srgb, var(--pc1) 35%, transparent) 7px 8px) !important; }
+.pp.pb-grain { background-image: radial-gradient(70% 60% at 0% 0%, color-mix(in srgb, var(--pc1) 45%, transparent), transparent), radial-gradient(70% 60% at 100% 100%, color-mix(in srgb, var(--pc2) 40%, transparent), transparent) !important; }
+.pp.pb-matrix { background-image: linear-gradient(180deg, transparent 30%, rgba(0,0,0,.55)), repeating-linear-gradient(180deg, transparent 0 2px, rgba(0,0,0,.6) 2px 4px), repeating-linear-gradient(90deg, transparent 0 9px, color-mix(in srgb, var(--pc1) 60%, transparent) 9px 11px, transparent 11px 19px) !important; }
+.pp.pb-rain { background-image: repeating-linear-gradient(100deg, transparent 0 9px, rgba(190,215,255,.35) 9px 10px, transparent 10px 18px) !important; }
+.pp.pb-petals { background-image: radial-gradient(ellipse 4px 2.5px at 20% 30%, #ffb3c7 95%, transparent), radial-gradient(ellipse 3.5px 2px at 70% 55%, #ff8fb1 95%, transparent), radial-gradient(ellipse 4px 2.5px at 85% 20%, #ffc8d6 95%, transparent), radial-gradient(ellipse 3.5px 2px at 40% 85%, #ffb3c7 95%, transparent) !important; }
+.pp.pb-warp { background-image: radial-gradient(circle at 50% 45%, rgba(0,0,0,.6) 0 4px, transparent 18px), repeating-conic-gradient(from 0deg at 50% 45%, transparent 0 9deg, rgba(255,255,255,.4) 9deg 10deg) !important; }
+.pp.pb-synth { background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--pc1) 70%, transparent) 0 1px, transparent 1px 12px), radial-gradient(circle at 50% 75%, #ffd84d 0, var(--pc1) 13px, transparent 14px) !important; background-size: 100% 30%, 100% 100% !important; background-position: 0 100%, 0 0 !important; background-repeat: no-repeat !important; }
+.preset .pp .nb { position: absolute; margin: 0; line-height: 1.2; top: 5px; right: 5px; z-index: 2; font-size: 8.5px; font-weight: 800; letter-spacing: .3px; padding: 2px 5px; border-radius: 6px; color: #fff; background: linear-gradient(135deg, #ff3d77, #ff9f3d); box-shadow: 0 2px 6px -2px rgba(255,61,119,.8); text-transform: uppercase; }
+/* разделы готовых тем */
+.pcats { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px 6px; padding: 2px 16px 4px; scrollbar-width: none; }
+.pcats::-webkit-scrollbar { display: none; }
+.pcat { flex: none; padding: 7px 12px; border-radius: 16px; font-size: 13px; font-weight: 700; color: var(--hint); background: var(--bg); transition: background-color .25s, color .25s, transform .3s var(--spring); }
+.pcat.on { color: var(--accent-text); background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 6px 14px -8px var(--accent); }
+.pcat:active { transform: scale(.94); }
+/* «Так будет выглядеть» — с новыми шапками */
+:root[data-hero="holo"] .look-prev { color: #1d1636; background: linear-gradient(115deg, #ffd3f1, #cdeeff 25%, #e6d6ff 50%, #fff0c4 75%, #c8fbe6); box-shadow: 0 14px 30px -14px rgba(124,92,255,.5); }
+:root[data-hero="mesh"] .look-prev { background: radial-gradient(60% 80% at 12% 18%, color-mix(in srgb, var(--accent2) 85%, #fff), transparent 62%), radial-gradient(60% 80% at 90% 90%, color-mix(in srgb, var(--accent) 55%, #ff4f9a), transparent 62%), var(--accent); }
+:root[data-hero="neon"] .look-prev { background: #07070d; box-shadow: 0 0 0 1.5px var(--accent), 0 0 22px -4px var(--accent); }
+:root[data-hero="brutal"] .look-prev { color: #111; background: color-mix(in srgb, var(--accent2) 70%, #fff); box-shadow: inset 0 0 0 2.5px var(--ink), 5px 5px 0 var(--ink); border-radius: 16px; }
+:root[data-hero="paper"] .look-prev { color: #1f2747; background: linear-gradient(rgba(62,120,220,.17) 1px, transparent 1px) 0 0 / 18px 18px, linear-gradient(90deg, rgba(62,120,220,.17) 1px, transparent 1px) 0 0 / 18px 18px, #fffdf6; box-shadow: 0 12px 26px -16px rgba(30,40,90,.45); border-radius: 14px; }
+:root[data-hero="holo"] .look-prev .lp-row i, :root[data-hero="paper"] .look-prev .lp-row i { background: rgba(255,255,255,.7); }
+:root[data-hero="brutal"] .look-prev .lp-row i { background: #fff; box-shadow: inset 0 0 0 2px #111, 2px 2px 0 #111; }
+:root[data-hero="brutal"] .look-prev .lp-blob, :root[data-hero="paper"] .look-prev .lp-blob { display: none; }
 </style>
 </head>
 <body>
@@ -2317,22 +2594,42 @@ async function onbFinish() {
 /* ---------- оформление ---------- */
 
 const LOOK_LABELS = {
-  mode: [["tg", "Как в Telegram"], ["auto", "Авто"], ["light", "Светлая"], ["dark", "Тёмная"], ["black", "Чёрная"]],
-  bg: [["glow", "Свечение"], ["aurora", "Сияние"], ["mesh", "Градиент"], ["stars", "Звёзды"], ["bubbles", "Пузыри"], ["waves", "Волны"], ["grid", "Сетка"], ["dots", "Точки"], ["plain", "Чистый"],
-    ["particles", "Созвездие"], ["fireflies", "Светлячки"], ["snow", "Снег"], ["liquid", "Жидкость"], ["photo", "Твоё фото"]],
-  hero: [["gradient", "Градиент"], ["glass", "Стекло"], ["minimal", "Минимал"]],
-  card: [["flat", "Обычные"], ["glass", "Стекло"], ["outline", "Контур"], ["raised", "Объём"], ["neon", "Неон"]],
+  mode: [["tg", "Как в Telegram"], ["auto", "Авто"], ["light", "Светлая"], ["dark", "Тёмная"], ["black", "Чёрная"],
+    ["cream", "Кремовая"], ["navy", "Синяя ночь"], ["mocha", "Мокко"], ["tint", "Цветная"], ["tintdark", "Цветная тёмная"]],
+  bg: [["glow", "Свечение"], ["aurora", "Сияние"], ["mesh", "Градиент"], ["stars", "Звёзды"], ["bubbles", "Пузыри"], ["waves", "Волны"], ["grid", "Сетка"], ["dots", "Точки"],
+    ["notebook", "Тетрадь"], ["grain", "Плёнка"], ["rings", "Круги"], ["plain", "Чистый"],
+    ["particles", "Созвездие"], ["fireflies", "Светлячки"], ["snow", "Снег"], ["liquid", "Жидкость"], ["matrix", "Матрица"], ["rain", "Дождь"], ["petals", "Лепестки"],
+    ["warp", "Гиперпрыжок"], ["synth", "Синтвейв"], ["photo", "Твоё фото"]],
+  hero: [["gradient", "Градиент"], ["glass", "Стекло"], ["minimal", "Минимал"], ["mesh", "Переливы"], ["holo", "Голограмма"], ["neon", "Неон"], ["brutal", "Брутал"], ["paper", "Тетрадь"]],
+  card: [["flat", "Обычные"], ["glass", "Стекло"], ["outline", "Контур"], ["raised", "Объём"], ["neon", "Неон"],
+    ["clay", "Пластилин"], ["soft", "Софт"], ["brutal", "Брутал"], ["paper", "Бумага"], ["holo", "Голограмма"], ["pixel", "Пиксель"]],
   radius: [["round", "Круглые"], ["normal", "Обычные"], ["sharp", "Строгие"]],
   font: [["s", "Мелкий"], ["m", "Обычный"], ["l", "Крупный"]],
-  family: [["system", "Системный"], ["rounded", "Круглый"], ["serif", "С засечками"], ["mono", "Моно"]],
+  family: [["system", "Системный"], ["rounded", "Круглый"], ["serif", "С засечками"], ["mono", "Моно"], ["hand", "Рукописный"], ["wide", "Широкий"], ["pixel", "Пиксельный"]],
   motion: [["full", "Все"], ["less", "Меньше"], ["off", "Без анимаций"]],
-  anim: [["slide", "Сдвиг"], ["fade", "Растворение"], ["zoom", "Приближение"], ["bounce", "Пружина"], ["flip", "Переворот"]],
+  anim: [["slide", "Сдвиг"], ["fade", "Растворение"], ["zoom", "Приближение"], ["bounce", "Пружина"], ["flip", "Переворот"], ["blur", "Размытие"], ["rise", "Снизу"]],
   density: [["normal", "Просторно"], ["compact", "Компактно"]],
-  nav: [["float", "Плавающее"], ["bar", "Панель"], ["icons", "Только значки"]],
+  nav: [["float", "Плавающее"], ["bar", "Панель"], ["icons", "Только значки"], ["island", "Остров"]],
 };
-/* Готовые темы: одно нажатие — сразу всё оформление. */
+/* Готовые темы: одно нажатие — сразу всё оформление. Новые — первыми. */
 const PRESETS = {
-  neon: ["🌃 Неон", { mode: "black", accent: "violet", bg: "stars", hero: "glass", card: "neon", radius: "round", anim: "zoom", family: "system", icon: "neon" }],
+  notebook: ["📓 Тетрадь", { mode: "cream", accent: "blue", bg: "notebook", hero: "paper", card: "paper", radius: "normal", anim: "fade", family: "hand", icon: "book" }],
+  holo: ["💿 Голограмма", { mode: "light", accent: "custom", c1: "#8b5cf6", c2: "#ec4899", bg: "grain", hero: "holo", card: "holo", radius: "round", anim: "blur", family: "wide", icon: "star" }],
+  synth: ["🌆 Синтвейв", { mode: "black", accent: "custom", c1: "#ff2e88", c2: "#22d3ee", bg: "synth", hero: "neon", card: "neon", radius: "normal", anim: "zoom", family: "wide", icon: "neon" }],
+  brutal: ["🟨 Брутал", { mode: "light", accent: "custom", c1: "#ff4fa0", c2: "#ffd400", bg: "dots", hero: "brutal", card: "brutal", radius: "normal", anim: "bounce", family: "wide", icon: "bolt" }],
+  clay: ["🧸 Пластилин", { mode: "tint", accent: "violet", bg: "bubbles", hero: "mesh", card: "clay", radius: "round", anim: "bounce", family: "rounded", icon: "orb" }],
+  retro: ["👾 Ретро-игра", { mode: "black", accent: "custom", c1: "#4ade80", c2: "#facc15", bg: "grid", hero: "neon", card: "pixel", radius: "sharp", anim: "rise", family: "pixel", icon: "mono" }],
+  hanami: ["🌸 Ханами", { mode: "cream", accent: "pink", bg: "petals", hero: "glass", card: "soft", radius: "round", anim: "fade", family: "serif", icon: "sakura" }],
+  matrix: ["🟩 Матрица", { mode: "black", accent: "custom", c1: "#22c55e", c2: "#a3e635", bg: "matrix", hero: "minimal", card: "outline", radius: "sharp", anim: "blur", family: "mono", icon: "mono" }],
+  rain: ["🌧 Дождь", { mode: "navy", accent: "cyan", bg: "rain", hero: "glass", card: "glass", radius: "round", anim: "fade", family: "system", icon: "ring" }],
+  warp: ["🌠 Гиперпрыжок", { mode: "black", accent: "indigo", bg: "warp", hero: "glass", card: "glass", radius: "normal", anim: "zoom", family: "wide", icon: "planet" }],
+  coffee: ["☕ Кофейня", { mode: "mocha", accent: "amber", bg: "grain", hero: "gradient", card: "raised", radius: "round", anim: "fade", family: "serif", icon: "cap" }],
+  autumn: ["🍂 Осень", { mode: "mocha", accent: "orange", bg: "petals", hero: "paper", card: "paper", radius: "normal", anim: "fade", family: "hand", icon: "sunset" }],
+  matcha: ["🍵 Матча", { mode: "cream", accent: "custom", c1: "#4d9a5b", c2: "#c4b454", bg: "rings", hero: "gradient", card: "clay", radius: "round", anim: "rise", family: "rounded", icon: "check" }],
+  blueberry: ["🫐 Черника", { mode: "tintdark", accent: "indigo", bg: "aurora", hero: "mesh", card: "glass", radius: "round", anim: "blur", family: "rounded", icon: "orb" }],
+  zephyr: ["🧁 Зефир", { mode: "tint", accent: "pink", bg: "rings", hero: "holo", card: "clay", radius: "round", anim: "bounce", family: "rounded", icon: "sakura" }],
+  milk: ["🥛 Молоко", { mode: "light", accent: "graphite", bg: "plain", hero: "minimal", card: "soft", radius: "round", anim: "fade", family: "system", icon: "check" }],
+  neon:["🌃 Неон", { mode: "black", accent: "violet", bg: "stars", hero: "glass", card: "neon", radius: "round", anim: "zoom", family: "system", icon: "neon" }],
   ocean: ["🌊 Океан", { mode: "dark", accent: "teal", bg: "waves", hero: "gradient", card: "glass", radius: "round", anim: "slide", family: "system", icon: "ring" }],
   sunset: ["🌅 Закат", { mode: "dark", accent: "coral", bg: "aurora", hero: "gradient", card: "raised", radius: "round", anim: "bounce", family: "system", icon: "star" }],
   sakura: ["🌸 Сакура", { mode: "light", accent: "pink", bg: "bubbles", hero: "glass", card: "glass", radius: "round", anim: "fade", family: "rounded", icon: "sakura" }],
@@ -2420,7 +2717,19 @@ function resetLook() {
   });
 }
 function openLook() { openSheet(lookSheet); }
-const LIVE_BG = ["particles", "fireflies", "snow", "liquid", "photo"];
+const LIVE_BG = ["particles", "fireflies", "snow", "liquid", "matrix", "rain", "petals", "warp", "synth", "photo"];
+const NEW_PRESETS = ["notebook", "holo", "synth", "brutal", "clay", "retro", "hanami", "matrix", "rain", "warp", "coffee", "autumn", "matcha", "blueberry", "zephyr", "milk"];
+const LIGHT_MODES = ["light", "cream", "tint"];
+/* Разделы готовых тем: все, новые, светлые, тёмные, с живыми обоями. */
+const PCATS = [["all", "Все"], ["new", "✨ Новые"], ["light", "☀️ Светлые"], ["dark", "🌙 Тёмные"], ["live", "🎬 Живые"]];
+function presetIn(cat, key, p) {
+  if (cat === "new") return NEW_PRESETS.includes(key);
+  if (cat === "light") return LIGHT_MODES.includes(p.mode);
+  if (cat === "dark") return !LIGHT_MODES.includes(p.mode);
+  if (cat === "live") return LIVE_BG.includes(p.bg);
+  return true;
+}
+function pickCat(cat) { S.pcat = cat; haptic("light"); drawSheet(); }
 function lookOpts(key, preview, only) {
   const items = LOOK_LABELS[key].filter(([k]) => (key !== "mode" || k !== "tg" || IN_TG) && (!only || only(k)));
   return `<div class="opts">${items.map(([k, t]) => `<button class="opt ${LOOK[key] === k ? "on" : ""}" onclick="setLook('${key}','${k}')">${preview ? preview(k) : ""}${t}</button>`).join("")}</div>`;
@@ -2433,7 +2742,10 @@ function lookSheet() {
     return `<button class="sw ${LOOK.accent === k ? "on" : ""}" style="--c1:${c1};--c2:${c2}" onclick="setLook('accent','${k}')" aria-label="${a[0]}"></button>`;
   }).join("");
   const name = (ACCENTS[LOOK.accent] || ACCENTS.blue)[0];
-  const presets = Object.entries(PRESETS).map(([k, [t, p]]) => `<button class="preset ${presetOn(k) ? "on" : ""}" onclick="applyPreset('${k}')">${miniApp(p)}<span>${t}</span></button>`).join("");
+  const cat = S.pcat || "all";
+  const cats = `<div class="pcats">${PCATS.map(([k, t]) => `<button class="pcat ${cat === k ? "on" : ""}" onclick="pickCat('${k}')">${t}</button>`).join("")}</div>`;
+  const presets = Object.entries(PRESETS).filter(([k, [, p]]) => presetIn(cat, k, p))
+    .map(([k, [t, p]]) => `<button class="preset ${presetOn(k) ? "on" : ""}" onclick="applyPreset('${k}')">${miniApp(p, cat !== "new" && NEW_PRESETS.includes(k))}<span>${t}</span></button>`).join("");
   const mine = (LOOK.saved || []).map((x, i) => `<div class="mine"><button class="preset ${styleOn(x.l) ? "on" : ""}" onclick="applyMine(${i})">${miniApp(x.l)}<span>⭐ ${esc(x.n)}</span></button><button class="mdel" onclick="delMine(${i})" aria-label="Удалить">✕</button></div>`).join("");
   const picker = LOOK.accent === "custom" ? `<div class="picker">
       <label><input type="color" value="${LOOK.c1}" oninput="pickColor('c1',this.value)" onchange="pickColor('c1',this.value,true)">Основной</label>
@@ -2442,7 +2754,7 @@ function lookSheet() {
   return `<h2 style="margin:4px 0 10px">🎨 Оформление</h2>
     <div class="look-prev"><i class="lp-blob"></i><div style="position:relative"><div class="lp-t">Так будет выглядеть</div><div class="lp-s">${esc(name)} · меняется сразу и сохраняется</div>
       <div class="lp-row"><i></i><i></i><i></i></div></div></div>
-    <h3>Готовые темы · ${Object.keys(PRESETS).length}</h3><div class="presets">${presets}</div>
+    <h3>Готовые темы · ${Object.keys(PRESETS).length}</h3>${cats}<div class="presets">${presets}</div>
     <h3>⭐ Мои стили</h3>
     ${mine ? `<div class="presets">${mine}</div>` : `<div class="help">Настрой всё под себя и сохрани — здесь появится твой стиль. Можно до 6.</div>`}
     <div class="row" style="margin:6px 0 2px"><input type="text" id="mineName" placeholder="Название, например «Мой вайб»" maxlength="24" style="flex:1"><button class="btn" style="flex:none;width:auto;padding:0 18px" onclick="saveMine()">Сохранить</button></div>
@@ -2456,7 +2768,8 @@ function lookSheet() {
     <h3>Шапка</h3>${lookOpts("hero", (k) => `<div class="pv h-${k}"></div>`)}
     <h3>Карточки</h3>${lookOpts("card", (k) => `<div class="pv c-${k}"></div>`)}
     <h3>Скругления</h3>${lookOpts("radius", (k) => `<div class="pv r r-${k}"></div>`)}
-    <h3>Шрифт</h3>${lookOpts("family", (k) => `<div class="pv ff" style="font-family:${{ system: "system-ui", rounded: "ui-rounded,'SF Pro Rounded',Nunito,system-ui", serif: "ui-serif,Georgia,serif", mono: "ui-monospace,Menlo,monospace" }[k]}">Аа 8</div>`)}
+    <h3>Шрифт</h3>${lookOpts("family", (k) => `<div class="pv ff" style="font-family:${{ system: "system-ui", rounded: "ui-rounded,'SF Pro Rounded',Nunito,system-ui", serif: "ui-serif,Georgia,serif", mono: "ui-monospace,Menlo,monospace", hand: "Caveat,cursive", wide: "Unbounded,system-ui", pixel: "'Pixelify Sans',monospace" }[k]}">Аа 8</div>`)}
+    <div class="help">Рукописный, широкий и пиксельный — для заголовков и цифр, обычный текст остаётся читаемым.</div>
     <h3>Размер текста</h3>${lookOpts("font", (k) => `<div class="pv f" style="font-size:${{ s: 14, m: 17, l: 21 }[k]}px">Аа</div>`)}
     <h3>Переход между вкладками</h3>${lookOpts("anim", (k) => `<div class="pv a a-${k}"></div>`)}
     <h3>Анимации</h3>${seg(LOOK_LABELS.motion, LOOK.motion, "setLook('motion',$)")}
@@ -2467,19 +2780,42 @@ function lookSheet() {
     <div class="row" style="margin-top:12px"><button class="btn ghost" style="flex:1" onclick="resetLook()">Как было</button><button class="btn" onclick="closeSheet()">Готово</button></div>`;
 }
 /* Маленький макет приложения в цветах стиля — для карточек тем. */
-function miniApp(p) {
+const PAL_PREV = { light: ["#f2f3f7", "#ffffff"], dark: ["#0f1115", "#1c1f26"], black: ["#000000", "#141518"], cream: ["#f4efe5", "#fffaf1"], navy: ["#0b1222", "#141d33"], mocha: ["#16110e", "#221a15"] };
+const HOLO = "linear-gradient(115deg,#ffd3f1,#cdeeff,#e6d6ff,#fff0c4,#c8fbe6)";
+function miniApp(p, isNew) {
   const full = Object.assign(lookDefaults(), p);
   const [c1, c2] = full.accent === "custom" ? [full.c1, full.c2] : full.accent === "tg" ? ["#3e88f7", "#9b5cff"] : (ACCENTS[full.accent] || ACCENTS.blue).slice(1);
-  const dark = full.mode === "dark" || full.mode === "black" || (full.mode !== "light" && document.documentElement.dataset.theme !== "light");
-  const bg = full.mode === "black" ? "#000" : dark ? "#0f1115" : "#f2f3f7", card = full.mode === "black" ? "#141518" : dark ? "#1c1f26" : "#fff";
-  const hero = full.hero === "gradient" ? `linear-gradient(135deg,${c1},${c2})` : full.hero === "glass" ? `color-mix(in srgb, ${c1} 18%, ${card})` : "transparent";
-  const cardStyle = full.card === "neon" ? `box-shadow:0 0 0 1px ${c1},0 0 8px ${c1}` : full.card === "outline" ? `background:transparent;box-shadow:inset 0 0 0 1px ${dark ? "#555" : "#ccc"}` : full.card === "glass" ? `background:${card}99` : full.card === "raised" ? `box-shadow:0 5px 9px -5px ${c1}` : "";
-  const r = { round: 9, normal: 6, sharp: 2 }[full.radius] || 6;
+  let m = full.mode;
+  if (m === "tg" || m === "auto") m = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+  const dark = !LIGHT_MODES.includes(m);
+  let [bg, card] = PAL_PREV[m] || PAL_PREV.light;
+  if (TINTS[m]) [bg, card] = [mixHex(c1, TINTS[m][0][1], TINTS[m][0][0]), mixHex(c1, TINTS[m][1][1], TINTS[m][1][0])];
+  const ink = dark ? "#eceef3" : "#111111";
+  const grid = (c) => `linear-gradient(${c} 1px,transparent 1px) 0 0/6px 6px,linear-gradient(90deg,${c} 1px,transparent 1px) 0 0/6px 6px`;
+  const hero = {
+    gradient: `linear-gradient(135deg,${c1},${c2})`, glass: `color-mix(in srgb, ${c1} 18%, ${card})`, minimal: "transparent", holo: HOLO,
+    mesh: `radial-gradient(70% 90% at 15% 20%,${mixHex(c2, "#ffffff", .8)},transparent 60%),radial-gradient(70% 90% at 90% 90%,${mixHex(c1, "#ff4f9a", .55)},transparent 60%),${c1}`,
+    neon: "#07070d", brutal: mixHex(c2, "#ffffff", .7), paper: `${grid(dark ? "rgba(140,170,255,.14)" : "rgba(62,120,220,.22)")},${dark ? "#1b1e26" : "#fffdf6"}`,
+  }[full.hero] || `linear-gradient(135deg,${c1},${c2})`;
+  const heroFx = { minimal: `box-shadow:inset 0 0 0 1px ${c1}55`, neon: `box-shadow:0 0 0 1px ${c1},0 0 7px ${c1}`, brutal: `box-shadow:inset 0 0 0 1.5px ${ink},2px 2px 0 ${ink}` }[full.hero] || "";
+  const ring = { gradient: "#fff", mesh: "#fff", holo: "#7c5cff", brutal: "#111" }[full.hero] || c1;
+  const pxc = dark ? mixHex(c1, "#ffffff", .65) : "#22223a";
+  const cardFx = {
+    neon: `box-shadow:0 0 0 1px ${c1},0 0 8px ${c1}`, outline: `background:transparent;box-shadow:inset 0 0 0 1px ${dark ? "#555" : "#ccc"}`,
+    glass: `background:${card}99`, raised: `box-shadow:0 5px 9px -5px ${c1}`,
+    clay: `background:${mixHex(c1, card, .07)};box-shadow:0 5px 8px -5px ${c1},inset 1.5px 1.5px 3px rgba(255,255,255,${dark ? .1 : .85}),inset -2px -2px 4px rgba(0,0,0,${dark ? .45 : .12})`,
+    soft: `background:${bg};box-shadow:3px 3px 6px rgba(0,0,0,${dark ? .6 : .16}),-3px -3px 6px rgba(255,255,255,${dark ? .05 : .9})`,
+    brutal: `box-shadow:inset 0 0 0 1.5px ${ink},2px 2px 0 ${ink}`,
+    paper: `box-shadow:0 2px 0 -1px ${card},0 2px 1px -1px rgba(0,0,0,${dark ? .6 : .25})`,
+    holo: `border:1.5px solid transparent;background:linear-gradient(${card},${card}) padding-box,${HOLO} border-box`,
+    pixel: `box-shadow:0 -2px 0 0 ${pxc},0 2px 0 0 ${pxc},-2px 0 0 0 ${pxc},2px 0 0 0 ${pxc}`,
+  }[full.card] || "";
+  const r = full.card === "pixel" ? 0 : { round: 9, normal: 6, sharp: 2 }[full.radius] || 6;
   const ph = full.bg === "photo" && full.photo ? `;background-image:url('${full.photo}')` : "";
-  return `<div class="pp pb-${full.bg}" style="--pc1:${c1};--pc2:${c2};background:${bg};border-radius:${r + 8}px${ph}">
-    <em style="background:${hero};border-radius:${r}px;${full.hero === "minimal" ? `box-shadow:inset 0 0 0 1px ${c1}55` : ""}"><u style="border-color:${full.hero === "gradient" ? "#fff" : c1}"></u></em>
-    <i style="background:${card};border-radius:${r}px;${cardStyle}"><s style="background:linear-gradient(90deg,${c1},${c2})"></s></i>
-    <i style="background:${card};border-radius:${r}px;${cardStyle}"><s style="background:${c1};width:40%"></s></i>
+  return `<div class="pp pb-${full.bg}" style="--pc1:${c1};--pc2:${c2};--cell:${dark ? "rgba(140,170,255,.12)" : "rgba(62,120,220,.2)"};background:${bg};border-radius:${r + 8}px${ph}">${isNew ? `<span class="nb">new</span>` : ""}
+    <em style="background:${hero};border-radius:${full.hero === "brutal" || full.hero === "paper" ? Math.min(r, 5) : r}px;${heroFx}"><u style="border-color:${ring}"></u></em>
+    <i style="background:${card};border-radius:${r}px;${cardFx}"><s style="background:linear-gradient(90deg,${c1},${c2})"></s></i>
+    <i style="background:${card};border-radius:${r}px;${cardFx}"><s style="background:${c1};width:40%"></s></i>
     <b style="background:${card}"><q style="background:${c1}"></q></b></div>`;
 }
 function styleOn(l) { return Object.keys(l).every((k) => LOOK[k] === l[k]); }
@@ -2605,10 +2941,14 @@ function trackerWidget(d) {
 /* Созвездие, светлячки, снег, жидкость — на холсте. При наклоне телефона (или движении мыши) слои
    смещаются с разной глубиной: ближние сильнее — получается объём. Фото на фоне тоже чуть плывёт. */
 const liveBg = (() => {
-  const KINDS = ["particles", "fireflies", "snow", "liquid"];
-  const N = { particles: 58, fireflies: 34, snow: 130, liquid: 6 };
-  let cv = null, ctx = null, kind = "", parts = [], raf = 0, last = 0, W = 0, H = 0, dark = true;
-  let col = ["#3e88f7", "#9b5cff"], spr = [];
+  const KINDS = ["particles", "fireflies", "snow", "liquid", "matrix", "rain", "petals", "warp", "synth"];
+  const N = { particles: 58, fireflies: 34, snow: 130, liquid: 6, rain: 110, petals: 34, warp: 160 };
+  /* «Матрица»: столбики знаков; шаг — раз в ~55 мс, между шагами не перерисовываем */
+  const MF = 16, GL = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン0123456789АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЭЮЯ+=<>*";
+  const glyph = () => GL[(Math.random() * GL.length) | 0];
+  let mAcc = 0, mOx = NaN, mOy = NaN;
+  let cv = null, ctx = null, kind = "", parts = [], raf = 0, last = 0, W = 0, H = 0, D = 1, dark = true;
+  let col = ["#3e88f7", "#9b5cff"], spr = [], splash = [];
   const tilt = { x: 0, y: 0, tx: 0, ty: 0, base: null, on: false, src: "" };
   const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v) => Math.max(-1, Math.min(1, v));
   const rgba = (h, a) => { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
@@ -2619,21 +2959,103 @@ const liveBg = (() => {
     gr.addColorStop(0, core ? "rgba(255,255,255,1)" : rgba(c, 1)); gr.addColorStop(core ? .12 : .3, rgba(c, core ? .9 : .6)); gr.addColorStop(1, rgba(c, 0));
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return e;
   }
+  function petal(c) {  // лепесток с вырезом на кончике — тоже рисуем один раз
+    const e = document.createElement("canvas"); e.width = e.height = 64;
+    const g = e.getContext("2d"), gr = g.createLinearGradient(4, 32, 60, 32);
+    gr.addColorStop(0, rgba(c, .95)); gr.addColorStop(1, rgba(mixHex(c, "#ffffff", .55), .9));
+    g.fillStyle = gr; g.translate(32, 32);
+    g.beginPath(); g.moveTo(-27, 0); g.bezierCurveTo(-16, -19, 12, -19, 27, -5); g.lineTo(20, 0); g.lineTo(27, 5); g.bezierCurveTo(12, 19, -16, 19, -27, 0); g.fill();
+    g.strokeStyle = rgba(mixHex(c, "#ffffff", .5), .55); g.lineWidth = 1.2;  // прожилка
+    g.beginPath(); g.moveTo(-22, 0); g.quadraticCurveTo(0, -2, 16, 0); g.stroke();
+    return e;
+  }
+  function glyphs() {  // все знаки «Матрицы» один раз рисуем в картинку (обычный и яркий «головной»), потом копируем кусочки
+    const A = Math.round(MF * D), rows = Math.ceil(GL.length / 16), e = document.createElement("canvas");
+    e.width = 16 * A; e.height = rows * 2 * A;
+    const g = e.getContext("2d");
+    g.font = `700 ${Math.round((MF - 3) * D)}px ui-monospace, Menlo, Consolas, monospace`;
+    g.textAlign = "center"; g.textBaseline = "middle";
+    [col[0], dark ? mixHex(col[0], "#ffffff", .3) : mixHex(col[0], "#000000", .6)].forEach((c, k) => {
+      g.fillStyle = c;
+      for (let i = 0; i < GL.length; i++) g.fillText(GL[i], ((i % 16) + .5) * A, (((i / 16) | 0) + k * rows + .5) * A);
+    });
+    return e;
+  }
   function size() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = innerWidth; H = innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    D = Math.min(window.devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight; cv.width = Math.round(W * D); cv.height = Math.round(H * D);
+    ctx.setTransform(D, 0, 0, D, 0, 0);
   }
   function make(i) {
     const z = rnd(.25, 1);  // глубина
     if (kind === "particles") return { x: rnd(0, W), y: rnd(0, H), vx: rnd(-.22, .22), vy: rnd(-.22, .22), z, r: 1.2 + z * 2.4, c: i % 3 ? 0 : 1 };
     if (kind === "fireflies") return { x: rnd(0, W), y: rnd(0, H), a: rnd(0, 6.3), s: rnd(.12, .45), z, r: 16 + z * 24, ph: rnd(0, 6.3), c: i % 2 };
     if (kind === "snow") return { x: rnd(0, W), y: rnd(-H, H), vy: .25 + z * 1.05, sw: rnd(0, 6.3), z, r: 1 + z * 3.2 };
+    if (kind === "rain") { const end = H * (.5 + .5 * z) + rnd(-30, 30); return { x: rnd(-W * .25, W * 1.05), y: rnd(-H * .5, end), end, z, l: z < .5 ? 0 : z < .78 ? 1 : 2, len: 10 + z * 22, v: 6 + z * 9 }; }
+    if (kind === "petals") return { x: rnd(-20, W), y: rnd(-H, H), z, s: 6 + z * 8, vy: .3 + z * .75, sw: rnd(0, 6.3), rot: rnd(0, 6.3), vr: rnd(-.025, .025), fl: rnd(0, 6.3), vf: rnd(.012, .035), c: i % 2 };
+    if (kind === "warp") return { x: rnd(-1, 1) * W * .5, y: rnd(-1, 1) * H * .5, z: rnd(.05, 1), c: i % 5 === 0 ? 1 : i % 7 === 0 ? 2 : 0 };
+    if (kind === "synth") return { x: rnd(0, W), y: rnd(0, H * .5), r: rnd(.5, 1.4), ph: rnd(0, 6.3), z };
+    if (kind === "matrix") { const len = Math.round(rnd(8, 24)); return { x: i * MF + MF / 2, y: rnd(-H * .6, H + len * MF), v: rnd(.7, 1.3), acc: 0, z, g: Array.from({ length: len }, glyph) }; }
     return { x: rnd(0, W), y: rnd(0, H), a: rnd(0, 6.3), s: rnd(.12, .3), z: rnd(.4, 1), r: rnd(.42, .7) * Math.max(W, H), c: i % 2 };
   }
   function seed() {
     const k = Math.max(.6, Math.min(1.8, (W * H) / (390 * 844)));
-    parts = Array.from({ length: Math.round(N[kind] * (kind === "liquid" ? 1 : k)) }, (_, i) => make(i));
+    const n = kind === "matrix" ? Math.ceil(W / MF) : Math.round(N[kind] * (kind === "liquid" ? 1 : k));
+    parts = Array.from({ length: n }, (_, i) => make(i));
+    splash = []; mAcc = 0; mOx = mOy = NaN;
+  }
+  function matrixStep(sp) {
+    if (!moving()) return false;
+    mAcc += sp; if (mAcc < 3.2) return false;
+    mAcc = 0;
+    for (const c of parts) {
+      c.acc += c.v;
+      while (c.acc >= 1) { c.acc -= 1; c.y += MF; c.g.unshift(glyph()); c.g.pop(); }
+      if (Math.random() < .3) c.g[(Math.random() * c.g.length) | 0] = glyph();
+      if (c.y - c.g.length * MF > H) { c.y = rnd(-H * .5, 0); c.v = rnd(.7, 1.3); }  // пауза перед новой струйкой
+    }
+    return true;
+  }
+  /* «Синтвейв»: солнце с прорезями садится за горизонт, по полу бежит неоновая сетка */
+  function drawSynth(t, ox, oy) {
+    const mv = moving(), hz = Math.round(H * .64 + oy * .4), cx = W / 2 + ox * .6, R = Math.min(W * .32, H * .19), sy = hz - R * .3;
+    let g = ctx.createLinearGradient(0, H * .12, 0, hz);  // небо
+    g.addColorStop(0, rgba(col[1], 0)); g.addColorStop(.7, rgba(col[1], dark ? .1 : .07)); g.addColorStop(1, rgba(col[0], dark ? .38 : .24));
+    ctx.fillStyle = g; ctx.fillRect(0, H * .12, W, hz - H * .12);
+    if (dark) {  // мерцающие звёзды
+      ctx.fillStyle = "#ffffff";
+      for (const p of parts) { ctx.globalAlpha = .2 + .65 * (Math.sin(t / 900 + p.ph) * .5 + .5); ctx.fillRect(p.x + ox * .3, p.y + oy * .3, p.r * 1.5, p.r * 1.5); }
+      ctx.globalAlpha = 1;
+    }
+    g = ctx.createRadialGradient(cx, sy, R * .6, cx, sy, R * 2.1);  // ореол
+    g.addColorStop(0, rgba(col[0], dark ? .3 : .2)); g.addColorStop(1, rgba(col[0], 0));
+    ctx.fillStyle = g; ctx.fillRect(cx - R * 2.2, sy - R * 2.2, R * 4.4, hz - sy + R * 2.2);
+    /* солнце с прорезями: рисуем только внутри полос (небо за ним не трогаем) */
+    ctx.save(); ctx.beginPath();
+    const s0 = sy - R * .25, gap = R * .14, off = mv ? (t / 90) % gap : gap * .5;
+    let top = sy - R - 2;
+    for (let y = s0 + off; y < hz; y += gap) { ctx.rect(cx - R - 2, top, 2 * R + 4, y - top); top = y + 1 + ((y - s0) / (hz - s0)) * gap * .62; }
+    if (hz > top) ctx.rect(cx - R - 2, top, 2 * R + 4, hz - top);
+    ctx.clip();
+    g = ctx.createLinearGradient(0, sy - R, 0, hz);
+    g.addColorStop(0, "#ffe066"); g.addColorStop(.45, mixHex(col[0], "#ff9a3d", .55)); g.addColorStop(1, col[0]);
+    ctx.globalAlpha = dark ? .62 : .55; ctx.fillStyle = g;  // приглушённо — поверх него бывают заголовки
+    ctx.beginPath(); ctx.arc(cx, sy, R, 0, 6.283); ctx.fill();
+    ctx.restore();
+    /* пол с бегущей сеткой */
+    const floor = dark ? mixHex(col[0], "#07030f", .12) : mixHex(col[0], "#fdf4fa", .1);
+    ctx.fillStyle = floor; ctx.fillRect(0, hz, W, H - hz);
+    ctx.strokeStyle = col[0]; ctx.lineWidth = 1.2; ctx.globalAlpha = dark ? .62 : .42;
+    ctx.beginPath();
+    for (let i = -16; i <= 16; i++) { ctx.moveTo(cx + i * W * .04, hz); ctx.lineTo(cx + i * W * .36, H); }
+    const ph = mv ? (t / 1900) % 1 : .5;
+    for (let k = 0; k < 13; k++) { const d = (k + ph) / 13, y = hz + (H - hz) * d * d; ctx.moveTo(0, y); ctx.lineTo(W, y); }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    g = ctx.createLinearGradient(0, hz, 0, hz + (H - hz) * .45);  // дымка у горизонта
+    g.addColorStop(0, rgba(mixHex(col[0], floor, .5), dark ? .95 : .8)); g.addColorStop(1, rgba(floor, 0));
+    ctx.fillStyle = g; ctx.fillRect(0, hz, W, (H - hz) * .45);
+    ctx.fillStyle = mixHex(col[0], "#ffffff", .5); ctx.fillRect(0, hz - 1, W, 2);
   }
   const moving = () => LOOK.motion !== "off";
   const wanted = () => (kind || document.documentElement.dataset.bg === "photo") && !document.hidden;
@@ -2648,10 +3070,85 @@ const liveBg = (() => {
     const still = (!kind || !moving()) && Math.abs(tilt.tx - tilt.x) + Math.abs(tilt.ty - tilt.y) < .002;
     if (wanted() && !still) raf = requestAnimationFrame(frame);
   }
-  function draw(t, sp) {
+  function draw(t, sp, force) {
     const ox = -tilt.x * 34, oy = -tilt.y * 34;
+    if (kind === "matrix" && !matrixStep(sp) && !force && Math.abs(ox - mOx) + Math.abs(oy - mOy) < .4) return;  // кадр не изменился
     ctx.clearRect(0, 0, W, H);
-    if (kind === "particles") {
+    if (kind === "synth") drawSynth(t, ox, oy);
+    else if (kind === "matrix") {
+      mOx = ox; mOy = oy;
+      const A = spr[0].width / 16, rows = Math.ceil(GL.length / 16);
+      for (const c of parts) {
+        const x = c.x - MF / 2 + ox * c.z, y0 = c.y + oy * c.z, base = .2 + c.z * (dark ? .42 : .36);
+        for (let j = 0; j < c.g.length; j++) {
+          const y = y0 - j * MF;
+          if (y < -MF || y > H) continue;
+          const gi = c.g[j];
+          ctx.globalAlpha = j ? base * (1 - j / c.g.length) ** 1.3 : Math.min(1, base + .35);
+          ctx.drawImage(spr[0], (gi % 16) * A, (((gi / 16) | 0) + (j ? 0 : rows)) * A, A, A, x, y, MF, MF);
+        }
+      }
+      ctx.globalAlpha = 1;
+    } else if (kind === "rain") {  // косые струи на трёх глубинах + круги там, где капля «упала»
+      const c = dark ? "#cfe0ff" : col[0], mv = moving();
+      ctx.lineCap = "round";
+      for (let l = 0; l < 3; l++) {
+        ctx.strokeStyle = rgba(c, (dark ? [.2, .34, .55] : [.16, .26, .42])[l]); ctx.lineWidth = [.7, 1.1, 1.6][l];
+        ctx.beginPath();
+        for (const p of parts) {
+          if (p.l !== l) continue;
+          if (mv) { p.y += p.v * sp; p.x += p.v * .18 * sp; }
+          if (p.y > p.end) {
+            if (mv && splash.length < 18) splash.push({ x: p.x + ox * p.z, y: p.end + oy * p.z, r: 1, m: 4 + p.z * 9, z: p.z });
+            p.y = rnd(-60, -5); p.x = rnd(-W * .25, W * 1.05);
+          }
+          const x = p.x + ox * p.z, y = p.y + oy * p.z;
+          ctx.moveTo(x, y); ctx.lineTo(x - p.len * .18, y - p.len);
+        }
+        ctx.stroke();
+      }
+      ctx.lineWidth = 1; ctx.strokeStyle = rgba(c, dark ? .5 : .45);
+      splash = splash.filter((s) => {
+        s.r += .45 * sp;
+        ctx.globalAlpha = Math.max(0, 1 - s.r / s.m) * (.4 + s.z * .6);
+        ctx.beginPath(); ctx.ellipse(s.x, s.y, s.r, s.r * .3, 0, 0, 6.283); ctx.stroke();
+        return s.r < s.m;
+      });
+      ctx.globalAlpha = 1;
+    } else if (kind === "petals") {  // лепестки кружатся, переворачиваются и плывут по ветру
+      const mv = moving();
+      for (const p of parts) {
+        const sw = Math.sin(t / 1600 + p.sw);
+        if (mv) { p.y += p.vy * sp; p.x += (sw * .55 + .3) * sp * (.5 + p.z * .5); p.rot += p.vr * sp; p.fl += p.vf * sp; }
+        if (p.y > H + 24 || p.x > W + 40) { p.y = rnd(-50, -12); p.x = rnd(-30, W * .95); }
+        const a = p.rot + sw * .5, f = Math.max(.18, Math.abs(Math.cos(p.fl))), cs = Math.cos(a) * D, sn = Math.sin(a) * D;
+        ctx.setTransform(cs, sn, -sn * f, cs * f, (p.x + ox * p.z) * D, (p.y + oy * p.z) * D);
+        ctx.globalAlpha = (dark ? .55 : .62) + p.z * .38;
+        ctx.drawImage(spr[p.c], -p.s, -p.s, p.s * 2, p.s * 2);
+      }
+      ctx.setTransform(D, 0, 0, D, 0, 0); ctx.globalAlpha = 1;
+    } else if (kind === "warp") {  // звёзды летят навстречу из точки схода, у близких — длинный след
+      const cx = W / 2 + ox * 1.6, cy = H * .45 + oy * 1.6, mv = moving(), tl = mv ? (LOOK.motion === "less" ? .025 : .05) : .006;
+      const C = [dark ? "#ffffff" : "#1d2547", col[0], col[1]], paths = [];
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * .55);
+      g.addColorStop(0, rgba(col[0], dark ? .24 : .13)); g.addColorStop(1, rgba(col[0], 0));
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      for (const p of parts) {
+        if (mv) p.z -= .0045 * sp;
+        const x = cx + p.x / p.z, y = cy + p.y / p.z;
+        if (p.z < .03 || x < -40 || x > W + 40 || y < -40 || y > H + 40) { Object.assign(p, make(0), { z: rnd(.8, 1), c: p.c }); continue; }
+        const k = p.c * 4 + Math.min(3, ((1 - p.z) * 4) | 0), path = paths[k] || (paths[k] = new Path2D());
+        path.moveTo(cx + p.x / (p.z + tl), cy + p.y / (p.z + tl)); path.lineTo(x, y);
+      }
+      ctx.lineCap = "round";
+      paths.forEach((path, k) => {
+        const b = k % 4;
+        ctx.strokeStyle = C[(k / 4) | 0]; ctx.lineWidth = [.6, 1.1, 1.7, 2.5][b];
+        ctx.globalAlpha = (dark ? [.3, .55, .8, 1] : [.22, .4, .58, .78])[b];
+        ctx.stroke(path);
+      });
+      ctx.globalAlpha = 1;
+    } else if (kind === "particles") {
       const pts = parts.map((p) => {
         if (moving()) { p.x += p.vx * sp; p.y += p.vy * sp; }
         if (p.x < -40) p.x = W + 40; if (p.x > W + 40) p.x = -40; if (p.y < -40) p.y = H + 40; if (p.y > H + 40) p.y = -40;
@@ -2735,8 +3232,9 @@ const liveBg = (() => {
       addEventListener("resize", () => {  // поворот, клавиатура, адресная строка: частицы не прыгают, а растягиваются
         const w0 = W, h0 = H;
         size();
-        if (kind && w0 && h0) for (const p of parts) { p.x *= W / w0; p.y *= H / h0; if (kind === "liquid") p.r *= Math.max(W, H) / Math.max(w0, h0); }
-        if (kind && !moving()) draw(0, 0);
+        if (kind === "matrix") { if (W !== w0) seed(); }  // столбики привязаны к ширине
+        else if (kind && w0 && h0) for (const p of parts) { p.x *= W / w0; p.y *= H / h0; if (p.end) p.end *= H / h0; if (kind === "liquid") p.r *= Math.max(W, H) / Math.max(w0, h0); }
+        if (kind && !moving()) draw(0, 0, true);
         kick();
       });
       document.addEventListener("visibilitychange", kick);
@@ -2747,11 +3245,15 @@ const liveBg = (() => {
     const nk = KINDS.includes(bg) ? bg : "";
     if (nextCol.join() !== col.join() || nextDark !== dark || !spr.length || nk !== kind) {
       col = nextCol; dark = nextDark;
-      spr = nk === "fireflies" ? [sprite(col[0], true), sprite(col[1], true)] : [sprite(col[0]), sprite(col[1])];
+      spr = nk === "fireflies" ? [sprite(col[0], true), sprite(col[1], true)]
+        : nk === "petals" ? [petal(mixHex(col[0], "#ffc2d6", .6)), petal(mixHex(col[1], "#fff0e2", .5))]
+        : nk === "matrix" ? [glyphs()]
+        : [sprite(col[0]), sprite(col[1])];
+      mOx = NaN;  // цвет сменился — «Матрицу» перерисовать
     }
     if (nk !== kind) { kind = nk; if (kind) seed(); else ctx.clearRect(0, 0, W, H); }
     listen(LOOK.tilt !== "off" && (!!kind || bg === "photo"));
-    if (kind && !moving()) draw(0, 0);
+    if (kind && !moving()) draw(0, 0, true);
     kick();
   }
   return { update, ask };

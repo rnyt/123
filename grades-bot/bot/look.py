@@ -29,24 +29,25 @@ ICONS = (
 MAX_SAVED = 6  # своих стилей
 
 OPTIONS: dict[str, tuple[str, ...]] = {
-    "mode": ("tg", "auto", "light", "dark", "black"),
+    "mode": ("tg", "auto", "light", "dark", "black", "cream", "navy", "mocha", "tint", "tintdark"),
     "accent": (
         "tg", "blue", "violet", "pink", "red", "orange", "amber", "green", "teal", "mint", "graphite",
         "indigo", "cyan", "lime", "coral", "rose", "gold", "custom",
     ),
     "bg": (
         "glow", "aurora", "mesh", "dots", "stars", "bubbles", "waves", "grid", "plain",
-        "particles", "fireflies", "snow", "liquid", "photo",
+        "notebook", "grain", "rings",
+        "particles", "fireflies", "snow", "liquid", "matrix", "rain", "petals", "warp", "synth", "photo",
     ),
-    "hero": ("gradient", "glass", "minimal"),
-    "card": ("flat", "glass", "outline", "raised", "neon"),
+    "hero": ("gradient", "glass", "minimal", "holo", "mesh", "neon", "brutal", "paper"),
+    "card": ("flat", "glass", "outline", "raised", "neon", "clay", "soft", "brutal", "paper", "holo", "pixel"),
     "radius": ("round", "normal", "sharp"),
     "font": ("s", "m", "l"),
-    "family": ("system", "rounded", "serif", "mono"),
+    "family": ("system", "rounded", "serif", "mono", "hand", "wide", "pixel"),
     "motion": ("full", "less", "off"),
-    "anim": ("slide", "fade", "zoom", "bounce", "flip"),
+    "anim": ("slide", "fade", "zoom", "bounce", "flip", "blur", "rise"),
     "density": ("normal", "compact"),
-    "nav": ("float", "bar", "icons"),
+    "nav": ("float", "bar", "icons", "island"),
     "haptic": ("on", "off"),
     "celebrate": ("on", "off"),
     "tilt": ("on", "off"),
