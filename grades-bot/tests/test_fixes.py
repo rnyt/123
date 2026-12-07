@@ -304,3 +304,32 @@ async def test_hours_show_what_changes_did(env) -> None:
         subj = {s["name"]: s for s in answer["state"]["subjects"]}
         assert subj["Высшая математика"]["plan"]["chg"] == [0, 2]  # 1-ю пару матана заменили
         assert subj["Английский язык"]["plan"]["chg"] == [6, 0]  # три пары англа добавили
+
+
+async def test_site_found_via_dns_over_https(monkeypatch) -> None:
+    """DNS хостинга не знает сайт колледжа («No address associated with hostname») — адрес берём через DoH."""
+    from aiohttp import web
+
+    from bot import source
+
+    for var in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.delenv(var, raising=False)
+    app = web.Application()
+    async def pdf(request: web.Request) -> web.Response:
+        return web.Response(body=b"%PDF-1.4 test")
+
+    app.router.add_get("/raspis/zamena.pdf", pdf)
+    server = TestServer(app, host="127.0.0.1")
+    await server.start_server()
+    asked: list[str] = []
+
+    async def fake_doh(host: str) -> list[str]:
+        asked.append(host)
+        return ["127.0.0.1"]
+
+    monkeypatch.setattr(source, "doh_lookup", fake_doh)
+    try:
+        f = await source.fetch(f"http://college-site.invalid:{server.port}/raspis/zamena.pdf")
+        assert f.data == b"%PDF-1.4 test" and asked == ["college-site.invalid"]
+    finally:
+        await server.close()

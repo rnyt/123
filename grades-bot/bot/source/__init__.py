@@ -106,6 +106,76 @@ def normalize_url(url: str) -> str:
     return url
 
 
+# DNS хостинга иногда не знает сайт колледжа («No address associated with hostname»), хотя сайт работает.
+# Тогда спрашиваем адрес у публичного DNS через https — это обычный веб-запрос, его хостинг пропускает.
+DOH = ("https://cloudflare-dns.com/dns-query", "https://dns.google/resolve")
+_doh_cache: dict[str, tuple[float, list[str]]] = {}
+
+
+async def doh_lookup(host: str) -> list[str]:
+    """IPv4-адреса сайта через DNS-over-HTTPS (Cloudflare, потом Google). Пусто — не нашли."""
+    import time
+
+    import aiohttp
+
+    hit = _doh_cache.get(host)
+    if hit and time.monotonic() - hit[0] < 3600:
+        return hit[1]
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
+        for url in DOH:
+            try:
+                async with s.get(
+                    url, params={"name": host, "type": "A"}, headers={"accept": "application/dns-json"}
+                ) as r:
+                    data = await r.json(content_type=None)
+            except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+                log.info("DNS через %s не ответил: %s", url, exc)
+                continue
+            ips = [a["data"] for a in data.get("Answer", []) if a.get("type") == 1 and isinstance(a.get("data"), str)]
+            if ips:
+                _doh_cache[host] = (time.monotonic(), ips)
+                return ips
+    return []
+
+
+_resolver_cls = None
+
+
+def make_resolver():
+    """Обычный DNS, а если он не знает адрес — DNS-over-HTTPS. Класс создаём здесь, а не при импорте:
+    процессу-«работнику» для PDF aiohttp не нужен."""
+    global _resolver_cls
+    if _resolver_cls is None:
+        import socket
+
+        from aiohttp.abc import AbstractResolver
+        from aiohttp.resolver import ThreadedResolver
+
+        class FallbackResolver(AbstractResolver):
+            def __init__(self) -> None:
+                self._base = ThreadedResolver()
+
+            async def resolve(self, host: str, port: int = 0, family: int = 0):  # type: ignore[override]
+                try:
+                    return await self._base.resolve(host, port, family)
+                except OSError as exc:
+                    ips = await doh_lookup(host)
+                    if not ips:
+                        raise
+                    log.warning("DNS хостинга не знает %s (%s) — адрес через DNS-over-HTTPS: %s", host, exc, ips[0])
+                    return [
+                        {"hostname": host, "host": ip, "port": port, "family": socket.AF_INET, "proto": 0,
+                         "flags": socket.AI_NUMERICHOST}
+                        for ip in ips
+                    ]  # fmt: skip
+
+            async def close(self) -> None:
+                await self._base.close()
+
+        _resolver_cls = FallbackResolver
+    return _resolver_cls()
+
+
 async def fetch(url: str, session: aiohttp.ClientSession | None = None) -> Fetched:
     import aiohttp  # здесь, а не наверху: процессу-«работнику» для PDF он не нужен
 
@@ -118,6 +188,7 @@ async def fetch(url: str, session: aiohttp.ClientSession | None = None) -> Fetch
         timeout=aiohttp.ClientTimeout(total=TIMEOUT),
         headers={"User-Agent": "Mozilla/5.0 (grades-bot schedule)"},
         trust_env=True,
+        connector=aiohttp.TCPConnector(resolver=make_resolver()),
     )
     try:
         try:
