@@ -667,6 +667,8 @@ class Progress:
     works: int = 0  # записано работ (ЛР + ПР): каждая — пара, которая уже была
     hours_adj: int = 0  # ручная поправка, ч
     lab_adj: int = 0
+    chg_plus: int = 0  # прошедшие часы, которые добавили замены
+    chg_minus: int = 0  # прошедшие часы, которые замены убрали (пару отменили или поставили другую)
 
     @property
     def hours_done(self) -> int:
@@ -727,10 +729,26 @@ def progress(table: Timetable, subject: Subject, now: datetime, works: int = 0) 
         target = need - (-(-adj // PAIR_HOURS) if adj > 0 else -((-adj) // PAIR_HOURS))
         end = next((day for n, (day, _) in enumerate(table.occurrences(subject.id), 1) if n == target), None)
         short_by = max(0, (target - planned) * PAIR_HOURS) if target > 0 else 0
+    plus, minus = _changes_effect(table, subject.id, now)
     return Progress(
         held, planned, last, nxt, subject.hours, end, short_by, lab_held, lab_planned, subject.lab_hours,
-        works, adj, subject.lab_adj or 0,
+        works, adj, subject.lab_adj or 0, plus * PAIR_HOURS, minus * PAIR_HOURS,
     )  # fmt: skip
+
+
+def _changes_effect(table: Timetable, sid: int, now: datetime) -> tuple[int, int]:
+    """Сколько прошедших пар предмета замены добавили и сколько убрали — видно, откуда «лишние» часы."""
+    plus = minus = 0
+    for day in table.changes:
+        if day > now.date() or day < table.start or day > table.end_bound():
+            continue
+        planned = {s.pair for s in table.planned(day) if s.subject_id == sid}
+        actual = {s.pair for s in table.day(day) if s.subject_id == sid}
+        if table.practice_on(day) is not None:
+            planned = set()
+        plus += sum(1 for p in actual - planned if table.is_past(day, p, now))
+        minus += sum(1 for p in planned - actual if table.is_past(day, p, now))
+    return plus, minus
 
 
 def week_of(day: date) -> tuple[date, date]:

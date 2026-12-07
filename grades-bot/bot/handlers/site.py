@@ -31,13 +31,16 @@ async def site_answer(cq: CallbackQuery, callback_data: Site, ctx: Ctx) -> None:
     if callback_data.a == "g" and callback_data.v in (1, 2):
         user = await ctx.repo.update_user(ctx.user.id, subgroup=callback_data.v)
         try:
-            applied = await sync_changes(ctx.repo, user, force=True)
+            done = await sync_changes(ctx.repo, user, force=True)
         except SourceError as exc:
             await cq.answer(f"Подгруппу запомнил. Сайт: {exc}", show_alert=True)
             return
         await cq.answer(f"Запомнил: {callback_data.v}-я подгруппа")
-        if applied is not None and isinstance(cq.message, Message):
-            await cq.message.edit_text(changes_message(applied), reply_markup=changes_keyboard(applied, _app()))
+        if done and isinstance(cq.message, Message):
+            first, *rest = done
+            await cq.message.edit_text(changes_message(first), reply_markup=changes_keyboard(first, _app()))
+            for applied in rest:
+                await cq.message.answer(changes_message(applied), reply_markup=changes_keyboard(applied, _app()))
         return
     if callback_data.a == "k":
         day = _day(callback_data.d)

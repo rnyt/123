@@ -1911,7 +1911,8 @@ function hoursBlock(s) {
       ${step("⏱ Прошло часов" + (p.hours ? ` <span class="small muted">из ${p.hours}</span>` : ""), p.done, "hours_adj", p.adj)}
       ${step("🔬 Из них ЛР и ПР" + (p.lab && p.lab[1] ? ` <span class="small muted">из ${p.lab[1]}</span>` : ""), lab, "lab_adj", p.lab_adj)}
     </div>
-    <div class="help">Считаю по расписанию, а ЛР и ПР — ещё и по записанным работам (каждая — 2 ч). Если пары были до того, как ты завёл расписание, или где-то не сходится — поправь кнопками.${note ? ` Поправка: ${note} ч · <a href="#" onclick="act('subject_set',{id:${s.id},hours_adj:0,lab_adj:0});return false">сбросить</a>` : ""}</div>`;
+    ${p.chg && (p.chg[0] || p.chg[1]) ? `<div class="help">🔁 По факту, с заменами: ${[p.chg[0] ? `+${p.chg[0]} ч добавили` : "", p.chg[1] ? `−${p.chg[1]} ч убрали` : ""].filter(Boolean).join(", ")} — уже учтено в «Прошло часов»</div>` : ""}
+    <div class="help">Считаю по расписанию с заменами, а ЛР и ПР — ещё и по записанным работам (каждая — 2 ч). Если пары были до того, как ты завёл расписание, или где-то не сходится — поправь кнопками.${note ? ` Поправка: ${note} ч · <a href="#" onclick="act('subject_set',{id:${s.id},hours_adj:0,lab_adj:0});return false">сбросить</a>` : ""}</div>`;
 }
 
 function gradeMenu(gid, v, okr) {

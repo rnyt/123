@@ -304,7 +304,7 @@ async def test_import_creates_subjects_and_changes_follow_subgroups(env, site) -
 
     # Тот же файл ещё раз — второй раз не ставим и не пишем.
     sync.CACHE.fetched.clear()
-    assert await sync.sync_changes(env.repo, await env.repo.get_user(777)) is None
+    assert await sync.sync_changes(env.repo, await env.repo.get_user(777)) == []
 
     # Новое полугодие: файл расписания поменялся — бот скажет один раз.
     site[GRID_URL] = GRID + b"\n%new"

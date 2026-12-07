@@ -177,6 +177,7 @@ async def build_state(repo: Repo, user: User) -> dict[str, Any]:
                 "lab": [p.lab_done, p.lab_hours] if p.has_lab else None,
                 "adj": p.hours_adj,
                 "lab_adj": p.lab_adj,
+                "chg": [p.chg_plus, p.chg_minus],
                 "end": p.end.strftime("%d.%m") if p.end and not p.finished else None,
                 "finished": p.finished,
             }

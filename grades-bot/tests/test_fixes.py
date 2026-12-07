@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from types import SimpleNamespace
 
 from aiohttp.test_utils import TestClient, TestServer
@@ -243,3 +244,63 @@ async def test_class_hour_is_half_a_pair(env) -> None:
         mon = next(x for x in answer["state"]["week"] if x["label"].startswith("Пн"))
         hour = next(s for s in mon["slots"] if s["pair"] == 2)
         assert hour["time"] == "10:15–11:50" and not hour["half"]
+
+
+def _two_days() -> bytes:
+    import io
+    from pathlib import Path
+
+    from pypdf import PdfReader, PdfWriter
+
+    fixtures = Path(__file__).parent / "fixtures"
+    w = PdfWriter()
+    for name in ("changes.pdf", "changes_dec8.pdf"):  # настоящие файлы замен БГУТ на 3 и на 8 декабря
+        for page in PdfReader(fixtures / name).pages:
+            w.add_page(page)
+    buf = io.BytesIO()
+    w.write(buf)
+    return buf.getvalue()
+
+
+def test_changes_file_with_several_days() -> None:
+    """В одном файле замены на два дня — раньше читался только первый."""
+    from datetime import date
+
+    from bot.source.changes import parse_changes
+    from bot.source.sync import upcoming
+
+    doc = parse_changes(_two_days(), date(2026, 12, 2))
+    assert [(d.day, d.parity) for d in doc.days()] == [(date(2026, 12, 3), 2), (date(2026, 12, 8), 1)]
+    assert [(r.pairs_text, r.new) for r in doc.more[0].for_group("А-207б")] == [("1-2", "Физ-ра")]
+    assert [d.day for d in upcoming(doc, date(2026, 12, 5))] == [date(2026, 12, 8)]  # прошедший день не ставим
+    # обычный файл на один день — как раньше
+    one = parse_changes((Path(__file__).parent / "fixtures" / "changes_dec8.pdf").read_bytes(), date(2026, 12, 7))
+    assert one.day == date(2026, 12, 8) and one.more == []
+
+
+def test_changes_checked_often_in_the_afternoon(env, monkeypatch) -> None:
+    from datetime import datetime
+
+    from bot.source import sync
+
+    user = SimpleNamespace(tz="Europe/Minsk")
+    monkeypatch.setattr(sync, "_local_now", lambda u: datetime(2026, 12, 7, 14, 0))
+    assert sync.changes_ttl(user) < 5 * 60  # днём, когда выкладывают замены, — каждые 5 минут
+    monkeypatch.setattr(sync, "_local_now", lambda u: datetime(2026, 12, 7, 9, 0))
+    assert sync.changes_ttl(user) > 15 * 60
+
+
+async def test_hours_show_what_changes_did(env) -> None:
+    """В карточке предмета видно, сколько прошедших часов добавили и убрали замены."""
+    from datetime import date, timedelta
+
+    await _ready(env)
+    async with TestClient(TestServer(make_app(env.repo, TOKEN))) as http:
+        state = await (await http.get("/api/state", headers=AUTH)).json()
+        today = date.fromisoformat(state["today"])
+        monday = today - timedelta(days=today.weekday() + 7)  # прошлый понедельник: матан, физ лр
+        await _do(http, op="change", date=monday.isoformat(), text="1 англ, 2 англ")
+        _, answer = await _do(http, op="change", date=(monday + timedelta(days=1)).isoformat(), text="1 англ")
+        subj = {s["name"]: s for s in answer["state"]["subjects"]}
+        assert subj["Высшая математика"]["plan"]["chg"] == [0, 2]  # 1-ю пару матана заменили
+        assert subj["Английский язык"]["plan"]["chg"] == [6, 0]  # три пары англа добавили

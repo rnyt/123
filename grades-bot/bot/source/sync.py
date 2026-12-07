@@ -36,6 +36,9 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 CHECK_EVERY = 20 * 60  # замены — каждые 20 минут
+HOT_EVERY = 5 * 60  # а когда колледж обычно выкладывает замены — каждые 5 минут
+HOT_HOURS = (12, 19)
+LOOP_EVERY = HOT_EVERY
 SCHEDULE_EVERY = 12 * 3600  # расписание на семестр — дважды в день
 QUIET = (7, 22)  # ночью сайт не дёргаем и не пишем
 
@@ -311,21 +314,33 @@ class _Cache:
 CACHE = _Cache()
 
 
-async def sync_changes(repo: Repo, user: User, force: bool = False) -> Applied | None:
-    """Скачивает замены и ставит их, если файл новый. Ошибки сайта — молча (проверим позже)."""
+def changes_ttl(user: User) -> int:
+    """Как часто перекачивать файл замен: днём, когда их выкладывают, — чаще."""
+    hour = _local_now(user).hour
+    return HOT_EVERY - 30 if HOT_HOURS[0] <= hour < HOT_HOURS[1] else CHECK_EVERY - 60
+
+
+def upcoming(doc: ChangesDoc, today: date) -> list[ChangesDoc]:
+    """Дни файла, которые ещё впереди (сегодня и до 10 дней): в одном файле бывает несколько дней."""
+    return [d for d in doc.days() if d.day is not None and today <= d.day <= today + timedelta(days=10)]
+
+
+async def sync_changes(repo: Repo, user: User, force: bool = False) -> list[Applied]:
+    """Скачивает замены и ставит их (все дни из файла), если файл новый. Ошибки сайта — молча."""
     if not user.chg_url or not user.src_group or (not user.chg_auto and not force):
-        return None
-    f = await CACHE.get(user.chg_url, 60 if force else CHECK_EVERY - 60)
+        return []
+    f = await CACHE.get(user.chg_url, 60 if force else changes_ttl(user))
     today = _local_now(user).date()
     doc, _ = await source.load_changes(f, today)
-    if doc.day is None or doc.day < today or doc.day > today + timedelta(days=10):
-        return None
-    key = f"{doc.day.isoformat()}:{f.digest}:{user.subgroup}"
+    days = upcoming(doc, today)
+    if not days:
+        return []
+    key = f"{days[0].day.isoformat()}:{f.digest}:{user.subgroup}"  # type: ignore[union-attr]
     if key == user.chg_seen and not force:
-        return None
-    applied = await apply_changes(repo, user, doc)
+        return []
+    out = [a for d in days if (a := await apply_changes(repo, user, d)) is not None]
     await repo.update_user(user.id, chg_seen=key)
-    return applied
+    return out
 
 
 @dataclass(slots=True)
@@ -343,27 +358,29 @@ async def connect_changes(
     user = await repo.update_user(user.id, chg_url=f.url, chg_auto=auto, src_group=group)
     today = _local_now(user).date()
     rows = doc.for_group(group)
-    day = f"{WEEKDAYS[doc.day.weekday()]} {doc.day:%d.%m}" if doc.day else "дата не найдена"
+    day = ", ".join(f"{WEEKDAYS[d.day.weekday()]} {d.day:%d.%m}" for d in doc.days() if d.day) or "дата не найдена"
     data: dict = {"day": doc.day.isoformat() if doc.day else None, "groups": doc.groups(), "rows": []}
     for row in rows:
         data["rows"].append({"pairs": row.pairs_text, "old": row.old, "new": row.new, "room": row.room})
     notice = f"✅ Замены подключены. В файле — {day}, групп: {len(doc.groups())}"
-    if not rows:
+    days = upcoming(doc, today)
+    if not any(d.for_group(group) for d in doc.days()):
         return Connected(notice + f"\nДля {group} замен в этом файле нет", data, user)
-    if doc.day is None or doc.day < today:
+    if not days:
         return Connected(notice + "\nФайл старый — новые замены поставлю, как только появятся", data, user)
     if not auto:
         return Connected(notice, data, user)
-    applied = await apply_changes(repo, user, doc)
-    if applied is None:
+    done = [a for d in days if (a := await apply_changes(repo, user, d)) is not None]
+    if not done:
         return Connected(notice, data, user)
-    user = await repo.update_user(user.id, chg_seen=f"{doc.day.isoformat()}:{f.digest}:{user.subgroup}")
+    user = await repo.update_user(user.id, chg_seen=f"{days[0].day.isoformat()}:{f.digest}:{user.subgroup}")  # type: ignore[union-attr]
     if bot is not None:
-        try:
-            await notify(bot, user, changes_message(applied), changes_keyboard(applied, _app()))
-        except Exception:  # noqa: BLE001 — сообщение в чат не главное
-            log.warning("Не отправил замены %s", user.id, exc_info=True)
-    return Connected(notice + "\n" + "\n".join(applied.lines[:6]), data, user)
+        for applied in done:
+            try:
+                await notify(bot, user, changes_message(applied), changes_keyboard(applied, _app()))
+            except Exception:  # noqa: BLE001 — сообщение в чат не главное
+                log.warning("Не отправил замены %s", user.id, exc_info=True)
+    return Connected(notice + "\n" + "\n".join(line for a in done for line in a.lines[:6]), data, user)
 
 
 _searched: dict[int, float] = {}  # кому и когда искали файл замен рядом с расписанием
@@ -429,8 +446,7 @@ async def check_site(bot: Bot, repo: Repo) -> int:
             if await discover_changes(repo, user, bot) is not None:
                 sent += 1
                 user = await repo.get_user(user.id) or user
-            applied = await sync_changes(repo, user)
-            if applied is not None:
+            for applied in await sync_changes(repo, user):
                 await notify(bot, user, changes_message(applied), changes_keyboard(applied, _app()))
                 sent += 1
             if await check_schedule(repo, user):
@@ -454,7 +470,7 @@ async def check_site(bot: Bot, repo: Repo) -> int:
     return sent
 
 
-async def site_loop(bot: Bot, repo: Repo, interval: int = CHECK_EVERY) -> None:
+async def site_loop(bot: Bot, repo: Repo, interval: int = LOOP_EVERY) -> None:
     log.info("Расписание и замены с сайта: проверка каждые %s мин", interval // 60)
     await asyncio.sleep(30)
     while True:

@@ -57,6 +57,10 @@ class ChangesDoc:
     parity: int = 0  # 1 — числитель, 2 — знаменатель, 0 — не сказано
     rows: list[Row] = field(default_factory=list)
     hours_mode: bool = False  # «3-4» — академические часы, а не пары 3 и 4
+    more: list[ChangesDoc] = field(default_factory=list)  # ещё дни из того же файла («на 9 декабря» ниже)
+
+    def days(self) -> list[ChangesDoc]:
+        return [self, *self.more]
 
     def groups(self) -> list[str]:
         return sorted({r.group for r in self.rows})
@@ -175,6 +179,10 @@ def parse_rows(rows: list[list[str]]) -> tuple[list[Row], bool]:
     return out, _detect_hours(pair_tokens)
 
 
+# Заголовок дня: «на 8 декабря, ВТОРНИК», «на 09.12». В одном файле бывает несколько дней подряд.
+DAY_LINE = re.compile(r"(?:^|\s)на\s+\d{1,2}(?:\s+(?:" + "|".join(MONTHS) + r")|\.\d{1,2})", re.I)
+
+
 def parse_changes(data: bytes, today: date) -> ChangesDoc:
     pages = fragments(data, max_pages=10)
     all_rows: list[list[str]] = []
@@ -184,6 +192,22 @@ def parse_changes(data: bytes, today: date) -> ChangesDoc:
             texts = [c.text for c in row]
             all_rows.append(texts)
             head.append(" ".join(texts))
+    starts = [
+        i for i, t in enumerate(head) if DAY_LINE.search(t) and not GROUP.match(t.split()[0] if t.split() else "")
+    ]
+    days: list[ChangesDoc] = []
+    for n, start in enumerate(starts):
+        end = starts[n + 1] if n + 1 < len(starts) else len(head)
+        day = find_date(head[start], today)
+        if day is None or any(d.day == day for d in days):
+            continue
+        rows, hours = parse_rows(all_rows[start:end])
+        top = "\n".join(head[max(0, start - 6) : start + 2]).lower()  # «числитель» — над заголовком дня
+        parity = 2 if "знаменат" in top else 1 if "числит" in top else 0
+        days.append(ChangesDoc(day, parity, rows, hours))
+    if len(days) >= 2:
+        days[0].more = days[1:]
+        return days[0]
     text = "\n".join(head)
     rows, hours = parse_rows(all_rows)
     top = "\n".join(head[:15]).lower()
